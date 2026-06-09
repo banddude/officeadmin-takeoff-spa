@@ -168,6 +168,9 @@ export const createUiSlice: StateCreator<
             lastActiveTool: state.activeTool !== 'select' ? state.activeTool : state.lastActiveTool,
             isCutoutMode: false,
             recordingMarkupId: null,
+            selectedMarkupIds: tool === 'select' ? state.selectedMarkupIds : [],
+            selectedPointIndices: tool === 'select' ? state.selectedPointIndices : {},
+            selectedShapeIndices: tool === 'select' ? state.selectedShapeIndices : {},
             toolSessionId: state.toolSessionId + 1
         });
     },

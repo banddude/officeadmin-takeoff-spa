@@ -154,7 +154,7 @@ export const useMarkupRenderer = ({ refs }: CanvasHookProps) => {
                 path.forEach((p, idx) => {
                     const pointSelected = isSelected && (!selectedIndices || selectedIndices.includes(idx));
 
-                    drawShape(g!, p.x, p.y, shape, size, color, false);
+                    drawShape(g!, p.x, p.y, shape, size, color, pointSelected);
 
                     if (pointSelected) {
                         const borderSize = size;
@@ -163,8 +163,10 @@ export const useMarkupRenderer = ({ refs }: CanvasHookProps) => {
                         } else if (shape === 'triangle') {
                             const h = borderSize * Math.sqrt(3);
                             g!.poly([p.x, p.y - h / 1.5, p.x - borderSize, p.y + h / 2, p.x + borderSize, p.y + h / 2]);
-                        } else {
+                        } else if (shape === 'circle') {
                             g!.circle(p.x, p.y, borderSize);
+                        } else {
+                            g!.circle(p.x, p.y, borderSize * 1.25);
                         }
                         g!.stroke({ width: 2 / zoom, color: isDark ? 0xffffff : 0x000000 });
                     }

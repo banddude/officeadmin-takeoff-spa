@@ -29,6 +29,10 @@ export const drawShape = (
         ? PIXI.Color.shared.setValue(color).toNumber()
         : color;
 
+    if (drawElectricalPlanSymbol(g, x, y, shape, size, colorValue, isSelected)) {
+        return;
+    }
+
     // PixiJS v8: Draw shape first, then chain fill/stroke
     if (shape === 'square') {
         g.rect(x - size, y - size, size * 2, size * 2);
@@ -47,6 +51,88 @@ export const drawShape = (
     g.fill({ color: colorValue, alpha: fillAlpha });
     if (isSelected) {
         g.stroke({ width: 0.5, color: 0x2563eb });
+    }
+};
+
+const strokeSymbol = (g: PIXI.Graphics, width: number, color: number): void => {
+    g.stroke({ width, color, alpha: 1, cap: 'round', join: 'round' });
+};
+
+const drawElectricalPlanSymbol = (
+    g: PIXI.Graphics,
+    x: number,
+    y: number,
+    shape: string,
+    size: number,
+    color: number,
+    isSelected: boolean
+): boolean => {
+    const r = size * 1.05;
+    const w = Math.max(1.1, size * 0.14);
+    const selectedWidth = isSelected ? w * 1.8 : w;
+
+    switch (shape) {
+        case 'receptacle':
+            g.circle(x, y, r).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
+            g.moveTo(x - r * 0.45, y - r * 0.18).lineTo(x + r * 0.45, y - r * 0.18);
+            strokeSymbol(g, w, color);
+            g.moveTo(x - r * 0.45, y + r * 0.18).lineTo(x + r * 0.45, y + r * 0.18);
+            strokeSymbol(g, w, color);
+            return true;
+        case 'quad':
+            g.circle(x, y, r).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
+            [-0.35, -0.1, 0.15, 0.4].forEach(offset => {
+                g.moveTo(x - r * 0.45, y + r * offset).lineTo(x + r * 0.45, y + r * offset);
+                strokeSymbol(g, w, color);
+            });
+            return true;
+        case 'switch':
+            g.circle(x, y, r * 0.78).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
+            g.moveTo(x - r * 0.6, y + r * 0.45).lineTo(x + r * 0.55, y - r * 0.45);
+            strokeSymbol(g, w, color);
+            return true;
+        case 'light':
+            g.circle(x, y, r).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
+            g.moveTo(x - r * 0.6, y - r * 0.6).lineTo(x + r * 0.6, y + r * 0.6);
+            strokeSymbol(g, w, color);
+            g.moveTo(x + r * 0.6, y - r * 0.6).lineTo(x - r * 0.6, y + r * 0.6);
+            strokeSymbol(g, w, color);
+            return true;
+        case 'panel':
+            g.rect(x - r * 0.75, y - r, r * 1.5, r * 2).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
+            [-0.35, 0, 0.35].forEach(offset => {
+                g.moveTo(x + r * offset, y - r * 0.65).lineTo(x + r * offset, y + r * 0.65);
+                strokeSymbol(g, w, color);
+            });
+            return true;
+        case 'junction':
+            g.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
+            g.moveTo(x - r * 0.45, y - r * 0.45).lineTo(x + r * 0.45, y + r * 0.45);
+            strokeSymbol(g, w, color);
+            g.moveTo(x + r * 0.45, y - r * 0.45).lineTo(x - r * 0.45, y + r * 0.45);
+            strokeSymbol(g, w, color);
+            return true;
+        case 'data':
+            g.poly([x, y - r, x + r, y, x, y + r, x - r, y]).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
+            g.moveTo(x - r * 0.45, y - r * 0.18).lineTo(x + r * 0.45, y - r * 0.18);
+            strokeSymbol(g, w, color);
+            g.moveTo(x - r * 0.45, y + r * 0.18).lineTo(x + r * 0.45, y + r * 0.18);
+            strokeSymbol(g, w, color);
+            return true;
+        case 'fan':
+            g.circle(x, y, r).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
+            for (let i = 0; i < 3; i += 1) {
+                const angle = (Math.PI * 2 * i) / 3 - Math.PI / 2;
+                g.moveTo(x, y).lineTo(x + Math.cos(angle) * r * 0.75, y + Math.sin(angle) * r * 0.75);
+                strokeSymbol(g, w, color);
+            }
+            return true;
+        case 'floorbox':
+            g.rect(x - r, y - r, r * 2, r * 2).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
+            g.circle(x, y, r * 0.45).stroke({ width: w, color });
+            return true;
+        default:
+            return false;
     }
 };
 

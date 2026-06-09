@@ -12,7 +12,7 @@ import { LoadingOverlay } from './LoadingOverlay';
 import { HelpGuideModal } from './HelpGuideModal';
 import { NewProjectModal } from './NewProjectModal';
 import { AboutModal } from './AboutModal';
-import { LicenseStatusModal } from './license/LicenseStatusModal';
+// LicenseStatusModal removed for offline authless build
 import { useMenuEvents } from '../utils/useMenuEvents';
 import { persistenceManager } from '../utils/PersistenceManager';
 import { toast } from 'sonner';
@@ -42,8 +42,7 @@ export const AppLayout: React.FC = () => {
     const saveProjectAs = useProjectStore(useCallback(state => state.saveProjectAs, []));
     const undo = useProjectStore(useCallback(state => state.undo, []));
     const redo = useProjectStore(useCallback(state => state.redo, []));
-    const showLicenseModal = useProjectStore(useCallback(state => state.showLicenseModal, []));
-    const setShowLicenseModal = useProjectStore(useCallback(state => state.setShowLicenseModal, []));
+    // showLicenseModal / setShowLicenseModal removed for offline authless build
 
     // Scale Required Warning Dialog
     const showScaleRequiredWarning = useProjectStore(useCallback(state => state.showScaleRequiredWarning, []));
@@ -90,9 +89,9 @@ export const AppLayout: React.FC = () => {
             toast.info('Redo');
         },
         onShowHelp: () => setShowHelpGuide(true),
-        onLicenseStatus: () => setShowLicenseModal(true),
+        onLicenseStatus: () => { /* disabled in offline authless build */ },
         onAbout: () => setShowAboutModal(true),
-    }), [setShowWelcomeModal, openProjectFile, saveProjectToFile, saveProjectAs, undo, redo, setShowLicenseModal]);
+    }), [setShowWelcomeModal, openProjectFile, saveProjectToFile, saveProjectAs, undo, redo]);
 
     // Listen for native menu events
     useMenuEvents(menuHandlers);
@@ -149,7 +148,7 @@ export const AppLayout: React.FC = () => {
             <AboutModal open={showAboutModal} onOpenChange={setShowAboutModal} />
             <HotkeysManager /> {/* Global Hotkeys Listener */}
             <HelpGuideModal open={showHelpGuide} onOpenChange={setShowHelpGuide} />
-            <LicenseStatusModal open={showLicenseModal} onOpenChange={setShowLicenseModal} />
+            {/* LicenseStatusModal removed for offline authless build */}
 
             {/* Scale Required Warning Dialog */}
             <AlertDialog open={showScaleRequiredWarning} onOpenChange={(open) => !open && dismissScaleRequiredWarning()}>

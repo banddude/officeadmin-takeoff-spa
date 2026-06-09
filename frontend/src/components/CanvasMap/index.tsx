@@ -262,7 +262,7 @@ const CanvasMap: React.FC = () => {
             isDrawingRef.current = false;
             drawingLayerRef.current?.clear();
         }
-    }, [storeState.activeTool, storeState.recordingMarkupId]);
+    }, [storeState.activeTool, storeState.recordingMarkupId, storeState.toolSessionId]);
 
 
     return (

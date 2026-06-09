@@ -63,6 +63,7 @@ export interface ProjectSlice {
     setCurrentProject: (project: Project | null) => void;
     setCurrentPageId: (pageId: string | null) => void;
     createProject: (name: string, initialPdfs?: PdfFile[]) => void;
+    renameProject: (name: string) => void;
     saveProject: () => void;
     loadProject: (id: string) => void;
     deleteProject: (id: string) => void;
@@ -147,6 +148,34 @@ export const createProjectSlice: StateCreator<
             hasUnsavedChanges: true,
             projectFilePath: null
         }));
+    },
+
+    renameProject: (name) => {
+        const trimmedName = name.trim();
+        if (!trimmedName) return;
+
+        set((state) => {
+            if (!state.currentProject) return {};
+
+            const updatedAt = new Date().toISOString();
+            const updatedProject = {
+                ...state.currentProject,
+                name: trimmedName,
+                updatedAt
+            };
+
+            persistenceManager.queueSave(updatedProject);
+
+            return {
+                currentProject: updatedProject,
+                projects: state.projects.map(project =>
+                    project.id === updatedProject.id
+                        ? { ...project, name: trimmedName, updatedAt }
+                        : project
+                ),
+                hasUnsavedChanges: true
+            };
+        });
     },
 
     saveProject: () => {

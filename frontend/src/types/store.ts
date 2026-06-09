@@ -13,7 +13,19 @@ export interface Point {
 export type UnitType =
     | 'mm' | 'cm' | 'm' | 'km' | 'in' | 'ft' | 'yd' | 'mi' // Linear
     | 'mm²' | 'cm²' | 'm²' | 'ha' | 'km²' | 'in²' | 'ft²' | 'yd²' | 'ac' | 'mi²'; // Area
-export type ShapeType = 'circle' | 'square' | 'triangle';
+export type ShapeType =
+    | 'circle'
+    | 'square'
+    | 'triangle'
+    | 'receptacle'
+    | 'quad'
+    | 'switch'
+    | 'light'
+    | 'panel'
+    | 'junction'
+    | 'data'
+    | 'fan'
+    | 'floorbox';
 
 export interface BaseProperties {
     color: string;
@@ -281,6 +293,7 @@ export interface ProjectState {
 
     // Project actions
     createProject: (name: string, initialPdfs?: PdfFile[]) => void;
+    renameProject: (name: string) => void;
     saveProject: () => void;
     loadProject: (id: string) => void;
     deleteProject: (id: string) => void;

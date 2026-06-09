@@ -2,8 +2,6 @@ import React from 'react';
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
-import { Circle as CircleIcon, Square as SquareIcon, Triangle as TriangleIcon } from 'lucide-react';
 import { ColorPicker } from './ColorPicker';
 import { FormulaEditor } from './FormulaEditor';
 import type { ItemVariable, ShapeType } from '../../stores/useProjectStore';
@@ -13,6 +11,21 @@ interface CountPropertiesProps {
     updateValue: (key: string, value: unknown) => void;
     currentQty: number;
 }
+
+const SHAPE_OPTIONS: { value: ShapeType; label: string; short: string }[] = [
+    { value: 'receptacle', label: 'Duplex Receptacle', short: 'DUP' },
+    { value: 'quad', label: 'Quad Receptacle', short: 'QUAD' },
+    { value: 'switch', label: 'Switch', short: 'SW' },
+    { value: 'light', label: 'Light Fixture', short: 'LT' },
+    { value: 'panel', label: 'Panel', short: 'PNL' },
+    { value: 'junction', label: 'Junction Box', short: 'JB' },
+    { value: 'data', label: 'Data Drop', short: 'DATA' },
+    { value: 'fan', label: 'Fan', short: 'FAN' },
+    { value: 'floorbox', label: 'Floor Box', short: 'FB' },
+    { value: 'circle', label: 'Circle', short: 'O' },
+    { value: 'square', label: 'Square', short: 'SQ' },
+    { value: 'triangle', label: 'Triangle', short: 'TRI' },
+];
 
 export const CountProperties: React.FC<CountPropertiesProps> = ({
     getValue,
@@ -77,22 +90,24 @@ export const CountProperties: React.FC<CountPropertiesProps> = ({
 
             {/* Shape */}
             <div className="space-y-2">
-                <Label>Sign / Shape</Label>
-                <ButtonGroup>
-                    {(['circle', 'square', 'triangle'] as ShapeType[]).map(shape => (
+                <Label>Symbol</Label>
+                <div className="grid grid-cols-2 gap-1.5">
+                    {SHAPE_OPTIONS.map(shape => (
                         <Button
-                            key={shape}
-                            variant={getValue('shape') === shape ? "default" : "outline"}
+                            key={shape.value}
+                            variant={getValue('shape') === shape.value ? "default" : "outline"}
                             size="sm"
-                            onClick={() => updateValue('shape', shape)}
-                            className="flex-1"
+                            onClick={() => updateValue('shape', shape.value)}
+                            className="h-8 justify-start gap-2 px-2 text-xs"
+                            title={shape.label}
                         >
-                            {shape === 'circle' && <CircleIcon size={16} />}
-                            {shape === 'square' && <SquareIcon size={16} />}
-                            {shape === 'triangle' && <TriangleIcon size={16} />}
+                            <span className="w-9 rounded-sm border border-current/30 px-1 py-0.5 text-[10px] font-semibold leading-none">
+                                {shape.short}
+                            </span>
+                            <span className="truncate">{shape.label}</span>
                         </Button>
                     ))}
-                </ButtonGroup>
+                </div>
             </div>
 
             {/* Formula Editor */}

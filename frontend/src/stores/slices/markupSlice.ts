@@ -10,7 +10,10 @@ import { getHistoryManager } from '../../utils/HistoryManager';
 const historyManager = getHistoryManager<Project>(100);
 
 const COLOR_PALETTE = [
-    '#ef4444', '#f97316', '#f59e0b', '#84cc16', '#10b981', '#06b6d4', '#3b82f6', '#8b5cf6', '#d946ef', '#f43f5e',
+    '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16',
+    '#22c55e', '#10b981', '#14b8a6', '#06b6d4', '#0ea5e9',
+    '#3b82f6', '#6366f1', '#8b5cf6', '#a855f7', '#d946ef',
+    '#ec4899', '#f43f5e', '#a3e635',
 ];
 
 export interface MarkupSlice {
@@ -83,17 +86,51 @@ export const createMarkupSlice: StateCreator<
         historyManager.push(state.currentProject, newProject, 'addMarkup');
         persistenceManager.queueSave(newProject);
 
-        // Pick a random color for the NEXT item of this type
+        // Pick a smart color for the NEXT item of this type
         let newToolDefaults = state.toolDefaults;
         if (markup.type !== 'select' && 'color' in markup.properties) {
             const currentColor = (markup.properties as BaseProperties).color;
-            let nextColor = currentColor;
+            const markupGroup = (markup.properties as any).group || '';
 
-            // Try to find a different random color
-            if (COLOR_PALETTE.length > 1) {
-                const available = COLOR_PALETTE.filter(c => c !== currentColor);
-                nextColor = available[Math.floor(Math.random() * available.length)];
+            // Collect all colors in use across the whole project
+            const allMarkups = Object.values(newProject.markups).flat();
+            const usedColors = new Set(
+                allMarkups
+                    .filter(m => m.id !== markup.id && 'color' in (m.properties || {}))
+                    .map(m => (m.properties as BaseProperties).color)
+            );
+
+            // If this item has a group, also track group-specific colors
+            const groupColors = markupGroup
+                ? new Set(
+                    allMarkups
+                        .filter(m => m.id !== markup.id && (m.properties as any).group === markupGroup && 'color' in (m.properties || {}))
+                        .map(m => (m.properties as BaseProperties).color)
+                  )
+                : new Set();
+
+            // Prefer: not used in group > not used globally > least used globally
+            let candidates = COLOR_PALETTE.filter(c => c !== currentColor);
+
+            // First try: colors not used in the group AND not used globally
+            let best = candidates.filter(c => !groupColors.has(c) && !usedColors.has(c));
+
+            // Second try: colors not used in the group (even if used globally)
+            if (best.length === 0) {
+                best = candidates.filter(c => !groupColors.has(c));
             }
+
+            // Third try: colors not used globally
+            if (best.length === 0) {
+                best = candidates.filter(c => !usedColors.has(c));
+            }
+
+            // Fallback: just avoid the current color
+            if (best.length === 0) {
+                best = candidates;
+            }
+
+            const nextColor = best[Math.floor(Math.random() * best.length)] || currentColor;
 
             newToolDefaults = {
                 ...state.toolDefaults,

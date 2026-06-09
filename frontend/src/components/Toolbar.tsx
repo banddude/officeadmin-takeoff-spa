@@ -14,6 +14,8 @@ import {
     MousePointer,
     Ruler,
     Search,
+    Check,
+    X,
 } from 'lucide-react';
 
 
@@ -24,6 +26,7 @@ import { ScaleSelector } from './ScaleSelector';
 import { ExportDialog } from './ExportDialog';
 import { SearchPanel } from './SearchPanel';
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 
 
 import { Separator } from "@/components/ui/separator"
@@ -50,6 +53,7 @@ export const Toolbar: React.FC = () => {
         setActiveTool,
         saveProjectAs,
         saveProjectToFile,
+        renameProject,
         projectFilePath,
         toggleLegend,
         hasLegendForPage,
@@ -60,6 +64,8 @@ export const Toolbar: React.FC = () => {
 
     const [showExportModal, setShowExportModal] = useState(false); // Add Export Modal State
     const [showSearch, setShowSearch] = useState(false); // Search panel state
+    const [isRenamingProject, setIsRenamingProject] = useState(false);
+    const [projectNameDraft, setProjectNameDraft] = useState('');
 
     const handleOpenProjects = () => {
         setShowWelcomeModal(true);
@@ -79,6 +85,31 @@ export const Toolbar: React.FC = () => {
         }
     };
 
+    const beginProjectRename = () => {
+        if (!currentProject) return;
+        setProjectNameDraft(currentProject.name);
+        setIsRenamingProject(true);
+    };
+
+    const commitProjectRename = () => {
+        const nextName = projectNameDraft.trim();
+        if (!currentProject || !nextName) {
+            setProjectNameDraft(currentProject?.name || '');
+            setIsRenamingProject(false);
+            return;
+        }
+
+        if (nextName !== currentProject.name) {
+            renameProject(nextName);
+            toast.success('Project renamed');
+        }
+        setIsRenamingProject(false);
+    };
+
+    const cancelProjectRename = () => {
+        setProjectNameDraft(currentProject?.name || '');
+        setIsRenamingProject(false);
+    };
 
 
     return (
@@ -153,7 +184,73 @@ export const Toolbar: React.FC = () => {
                 </div>
 
                 {currentProject && (
-                    <span className="text-sm font-semibold ml-2 text-foreground">{currentProject.name}</span>
+                    <div className="ml-2 flex min-w-[180px] max-w-[360px] flex-1 items-center gap-1">
+                        {isRenamingProject ? (
+                            <form
+                                className="flex min-w-0 flex-1 items-center gap-1"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    commitProjectRename();
+                                }}
+                            >
+                                <Input
+                                    value={projectNameDraft}
+                                    onChange={(e) => setProjectNameDraft(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Escape') {
+                                            e.preventDefault();
+                                            cancelProjectRename();
+                                        }
+                                    }}
+                                    onBlur={commitProjectRename}
+                                    autoFocus
+                                    className="h-8 min-w-0 flex-1 px-2 text-sm font-semibold"
+                                    aria-label="Project name"
+                                />
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <Button
+                                            type="submit"
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-8 w-8 flex-none"
+                                            onMouseDown={(e) => e.preventDefault()}
+                                        >
+                                            <Check className="h-4 w-4" />
+                                        </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>Save Name</TooltipContent>
+                                </Tooltip>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-8 w-8 flex-none"
+                                            onMouseDown={(e) => e.preventDefault()}
+                                            onClick={cancelProjectRename}
+                                        >
+                                            <X className="h-4 w-4" />
+                                        </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>Cancel</TooltipContent>
+                                </Tooltip>
+                            </form>
+                        ) : (
+                            <>
+                                <button
+                                    type="button"
+                                    className="min-w-0 truncate rounded px-1 py-1 text-left text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    onDoubleClick={beginProjectRename}
+                                    onClick={beginProjectRename}
+                                    title={currentProject.name}
+                                >
+                                    {currentProject.name}
+                                </button>
+                            </>
+                        )}
+                    </div>
                 )}
 
                 <Separator orientation="vertical" className="h-6 mx-2" />

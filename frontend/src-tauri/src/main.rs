@@ -22,9 +22,8 @@ fn main() {
             println!("Tauri: Application SETUP complete");
             if let Some(window) = app.get_webview_window("main") {
                 println!("Tauri: Main window found during setup");
-                // FORCE OPEN DEVTOOLS FOR DEBUGGING
                 #[cfg(debug_assertions)]
-                window.open_devtools();
+                window.close_devtools();
             } else {
                 eprintln!("Tauri: Warning - Main window not found during setup");
             }
@@ -103,6 +102,30 @@ fn main() {
                              }
                              
                              println!("Tauri: Set PDFIUM_LIB_DIR to {}", parent_str);
+
+                             if let Ok(exe_path) = std::env::current_exe() {
+                                 if let Some(exe_dir) = exe_path.parent() {
+                                     let loader_path = exe_dir.join("libpdfium.dylib");
+                                     if !loader_path.exists() {
+                                         #[cfg(unix)]
+                                         {
+                                             if let Err(e) = std::os::unix::fs::symlink(&p, &loader_path) {
+                                                 eprintln!("Tauri: Failed to link Pdfium into executable dir: {}", e);
+                                             } else {
+                                                 println!("Tauri: Linked Pdfium into executable dir at {:?}", loader_path);
+                                             }
+                                         }
+                                         #[cfg(not(unix))]
+                                         {
+                                             if let Err(e) = std::fs::copy(&p, &loader_path) {
+                                                 eprintln!("Tauri: Failed to copy Pdfium into executable dir: {}", e);
+                                             } else {
+                                                 println!("Tauri: Copied Pdfium into executable dir at {:?}", loader_path);
+                                             }
+                                         }
+                                     }
+                                 }
+                             }
 
                              // Manual Binding for our own direct use in AppState
                              match pdfium_render::prelude::Pdfium::bind_to_library(pdfium_render::prelude::Pdfium::pdfium_platform_library_name_at_path(&parent_str)) {

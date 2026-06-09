@@ -72,11 +72,37 @@ export const useKeyboardHandlers = ({
                 setContextMenu(null);
             }
 
-            // COMPLETE SHAPE (n)
-            if (e.key.toLowerCase() === 'n' && isDrawingRef.current) {
+            // NEW ITEM (n) - finish current and start fresh
+            if (e.key.toLowerCase() === 'n') {
                 const tag = (e.target as HTMLElement).tagName;
                 if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-                finishCurrentDrawing();
+
+                if (isDrawingRef.current) {
+                    finishCurrentDrawing();
+                }
+
+                // Grab the current item's group to carry over to the next item
+                const currentTool = store.activeTool;
+                const pageId = store.currentPageId || 'default';
+                const currentMarkups = store.currentProject?.markups[pageId] || [];
+                let carryGroup = '';
+                if (store.selectedMarkupIds.length > 0) {
+                    const selected = currentMarkups.find(m => m.id === store.selectedMarkupIds[0]);
+                    if (selected && (selected.properties as any).group) {
+                        carryGroup = (selected.properties as any).group;
+                    }
+                }
+
+                // Update tool defaults: empty name, carry group, color already rotated by addMarkup
+                store.updateToolDefault(currentTool, { name: '', group: carryGroup });
+
+                // Deselect so the properties panel shows the fresh defaults immediately
+                store.setSelectedMarkupIds([]);
+
+                // Force a new item on next click
+                store.setRecordingMarkupId(null);
+                activeMarkupIdRef.current = null;
+                useProjectStore.setState(s => ({ toolSessionId: s.toolSessionId + 1 }));
             }
 
             // DELETE / BACKSPACE
@@ -108,8 +134,8 @@ export const useKeyboardHandlers = ({
             }
         };
 
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
+        document.addEventListener('keydown', handleKeyDown, true);
+        return () => document.removeEventListener('keydown', handleKeyDown, true);
 
     }, [finishCurrentDrawing, fitToScreen, setContextMenu, isDrawingRef, currentPointsRef, activeMarkupIdRef, drawingLayerRef]);
 };

@@ -139,9 +139,25 @@ export const useEventHandlers = ({
         const app = appRef.current;
         const mainContainer = mainContainerRef.current;
 
-        // --- ZOOM HANDLER ---
+        // --- ZOOM & PAN HANDLER ---
+        // macOS trackpad: ctrlKey + wheel = pinch-to-zoom, plain wheel = pan (two-finger scroll)
+        // Mouse: wheel = zoom
         const onWheel = (e: WheelEvent) => {
             e.preventDefault();
+
+            const isTrackpadPan = !e.ctrlKey && Math.abs(e.deltaX) + Math.abs(e.deltaY) > 0
+                && (e.deltaMode === 0 || e.deltaMode === 1); // pixel or line mode = trackpad/mouse scroll
+
+            // Trackpad two-finger scroll (pan)
+            if (isTrackpadPan && !e.ctrlKey) {
+                const PAN_SCALE = 1.0;
+                mainContainer.position.x -= e.deltaX * PAN_SCALE;
+                mainContainer.position.y -= e.deltaY * PAN_SCALE;
+                cullVisibleMarkups();
+                return;
+            }
+
+            // Pinch-to-zoom (trackpad with ctrlKey) or mouse wheel zoom
             const rect = app.canvas.getBoundingClientRect();
             const screenX = e.clientX - rect.left;
             const screenY = e.clientY - rect.top;
@@ -149,8 +165,11 @@ export const useEventHandlers = ({
             const worldPosBefore = mainContainer.toLocal({ x: screenX, y: screenY });
 
             const ZOOM_FACTOR = 1.1;
+            // For pinch-to-zoom, use the actual deltaY magnitude for smoother scaling
+            const zoomAmount = e.ctrlKey ? Math.abs(e.deltaY) : 1;
             const direction = e.deltaY > 0 ? -1 : 1;
-            let newScale = mainContainer.scale.x * (direction > 0 ? ZOOM_FACTOR : (1 / ZOOM_FACTOR));
+            const pinchFactor = e.ctrlKey ? 1 + (zoomAmount * 0.007) : ZOOM_FACTOR;
+            let newScale = mainContainer.scale.x * (direction > 0 ? pinchFactor : (1 / pinchFactor));
             newScale = Math.max(0.1, Math.min(newScale, 20));
 
             mainContainer.scale.set(newScale);
@@ -570,7 +589,7 @@ export const useEventHandlers = ({
                         id: newId,
                         type: 'highlight',
                         paths: [],
-                        properties: (store.toolDefaults as any).highlight,
+                        properties: { ...(store.toolDefaults as any).highlight },
                         pageId
                     });
                     return;
@@ -592,8 +611,10 @@ export const useEventHandlers = ({
                         markupId = newId;
                         activeMarkupIdRef.current = markupId;
                         store.addMarkup({
-                            id: newId, type: tool, paths: [], properties: (store.toolDefaults as any)[tool], pageId
+                            id: newId, type: tool, paths: [], properties: { ...(store.toolDefaults as any)[tool] }, pageId
                         });
+                        // Auto-select the new markup so the properties panel edits the real item
+                        store.setSelectedMarkupIds([newId]);
                     }
                 }
 
@@ -603,7 +624,7 @@ export const useEventHandlers = ({
                     if (m) {
                         const existingPaths = m.paths.length > 0 ? m.paths : [[]];
                         const updatedPaths = [[...existingPaths[0], clickPos], ...existingPaths.slice(1)];
-                        freshStore.updateMarkup(markupId, { paths: updatedPaths, properties: calculateMarkupProperties(updatedPaths, tool, freshStore.toolDefaults[tool as ToolType]) });
+                        freshStore.updateMarkup(markupId, { paths: updatedPaths, properties: calculateMarkupProperties(updatedPaths, tool, m.properties) });
                     }
                     currentPointsRef.current = [];
                     isDrawingRef.current = false;
