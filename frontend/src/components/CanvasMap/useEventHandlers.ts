@@ -182,6 +182,125 @@ export const useEventHandlers = ({
         };
         app.canvas.addEventListener('wheel', onWheel, { passive: false });
 
+        // --- TOUCH GESTURES (iPhone/iPad/Android) ---
+        // One finger drag = pan. One finger tap = tool action (count, vertex, select).
+        // Two fingers = pinch zoom + pan. Double tap = finish drawing (like dblclick).
+        // Touch pointers are handled here at the DOM level and ignored by the Pixi
+        // stage handlers below; taps are re-dispatched as synthetic mouse pointer
+        // events so every existing tool behaves exactly like a desktop click.
+        app.canvas.style.touchAction = 'none';
+
+        const touchPoints = new Map<number, { x: number; y: number }>();
+        let tapCandidate: { x: number; y: number; t: number } | null = null;
+        let hadMultiTouch = false;
+        let lastPinchDist = 0;
+        let lastPinchMid = { x: 0, y: 0 };
+        let lastTap = { x: 0, y: 0, t: 0 };
+        const SYNTHETIC_POINTER_ID = 99999;
+
+        const dispatchSyntheticClick = (clientX: number, clientY: number, double: boolean) => {
+            const base = {
+                bubbles: true,
+                cancelable: true,
+                view: window,
+                clientX,
+                clientY,
+                button: 0,
+                pointerId: SYNTHETIC_POINTER_ID,
+                pointerType: 'mouse' as const,
+                isPrimary: true,
+            };
+            app.canvas.dispatchEvent(new PointerEvent('pointerdown', { ...base, buttons: 1 }));
+            app.canvas.dispatchEvent(new PointerEvent('pointerup', { ...base, buttons: 0 }));
+            if (double) {
+                app.canvas.dispatchEvent(new MouseEvent('dblclick', base));
+            }
+        };
+
+        const onTouchDown = (e: PointerEvent) => {
+            if (e.pointerType !== 'touch') return;
+            e.preventDefault();
+            touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            if (touchPoints.size === 1) {
+                hadMultiTouch = false;
+                tapCandidate = { x: e.clientX, y: e.clientY, t: performance.now() };
+            } else if (touchPoints.size === 2) {
+                hadMultiTouch = true;
+                tapCandidate = null;
+                const [a, b] = [...touchPoints.values()];
+                lastPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+                lastPinchMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+            }
+        };
+
+        const onTouchMove = (e: PointerEvent) => {
+            if (e.pointerType !== 'touch' || !touchPoints.has(e.pointerId)) return;
+            e.preventDefault();
+            const prev = touchPoints.get(e.pointerId)!;
+            touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            if (touchPoints.size === 1 && !hadMultiTouch) {
+                if (tapCandidate && Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y) > 10) {
+                    tapCandidate = null; // it's a drag, not a tap
+                }
+                mainContainer.position.x += e.clientX - prev.x;
+                mainContainer.position.y += e.clientY - prev.y;
+                cullVisibleMarkups();
+            } else if (touchPoints.size === 2) {
+                const [a, b] = [...touchPoints.values()];
+                const dist = Math.hypot(a.x - b.x, a.y - b.y);
+                const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+                const rect = app.canvas.getBoundingClientRect();
+                const screenMid = { x: mid.x - rect.left, y: mid.y - rect.top };
+
+                if (lastPinchDist > 0 && dist > 0) {
+                    const worldBefore = mainContainer.toLocal(screenMid);
+                    let newScale = mainContainer.scale.x * (dist / lastPinchDist);
+                    newScale = Math.max(0.1, Math.min(newScale, 20));
+                    mainContainer.scale.set(newScale);
+                    mainContainer.position.set(
+                        screenMid.x - worldBefore.x * newScale,
+                        screenMid.y - worldBefore.y * newScale
+                    );
+                }
+                // Two-finger drag also pans
+                mainContainer.position.x += mid.x - lastPinchMid.x;
+                mainContainer.position.y += mid.y - lastPinchMid.y;
+
+                lastPinchDist = dist;
+                lastPinchMid = mid;
+                cullVisibleMarkups();
+            }
+        };
+
+        const onTouchUp = (e: PointerEvent) => {
+            if (e.pointerType !== 'touch') return;
+            if (!touchPoints.delete(e.pointerId)) return;
+            e.preventDefault();
+
+            if (touchPoints.size === 1) {
+                // Dropped from pinch to one finger: keep panning from the survivor
+                lastPinchDist = 0;
+                return;
+            }
+            if (touchPoints.size > 0) return;
+
+            const now = performance.now();
+            if (tapCandidate && !hadMultiTouch && now - tapCandidate.t < 400) {
+                const isDoubleTap = now - lastTap.t < 350 &&
+                    Math.hypot(tapCandidate.x - lastTap.x, tapCandidate.y - lastTap.y) < 40;
+                dispatchSyntheticClick(tapCandidate.x, tapCandidate.y, isDoubleTap);
+                lastTap = { x: tapCandidate.x, y: tapCandidate.y, t: isDoubleTap ? 0 : now };
+            }
+            tapCandidate = null;
+        };
+
+        app.canvas.addEventListener('pointerdown', onTouchDown, { passive: false });
+        app.canvas.addEventListener('pointermove', onTouchMove, { passive: false });
+        app.canvas.addEventListener('pointerup', onTouchUp, { passive: false });
+        app.canvas.addEventListener('pointercancel', onTouchUp, { passive: false });
+
         // --- CONTEXT MENU ---
         const onContextMenu = (e: MouseEvent) => {
             e.preventDefault();
@@ -269,6 +388,7 @@ export const useEventHandlers = ({
 
         // --- POINTER EVENTS ---
         const onPointerDown = (e: PIXI.FederatedPointerEvent) => {
+            if (e.pointerType === 'touch') return; // handled by the touch gesture layer
             const store = useProjectStore.getState();
             const tool = store.activeTool;
 
@@ -683,6 +803,7 @@ export const useEventHandlers = ({
         app.stage.on('pointerdown', onPointerDown);
 
         const onPointerMove = (e: PIXI.FederatedPointerEvent) => {
+            if (e.pointerType === 'touch') return; // handled by the touch gesture layer
             const store = useProjectStore.getState();
             const tool = store.activeTool;
 
@@ -834,7 +955,8 @@ export const useEventHandlers = ({
         };
         app.stage.on('pointermove', onPointerMove);
 
-        const onPointerUp = () => {
+        const onPointerUp = (e?: PIXI.FederatedPointerEvent) => {
+            if (e?.pointerType === 'touch') return; // handled by the touch gesture layer
             const store = useProjectStore.getState();
             const tool = store.activeTool;
 
@@ -994,6 +1116,10 @@ export const useEventHandlers = ({
             app.canvas.removeEventListener('wheel', onWheel);
             app.canvas.removeEventListener('contextmenu', onContextMenu);
             app.canvas.removeEventListener('dblclick', onDoubleClick);
+            app.canvas.removeEventListener('pointerdown', onTouchDown);
+            app.canvas.removeEventListener('pointermove', onTouchMove);
+            app.canvas.removeEventListener('pointerup', onTouchUp);
+            app.canvas.removeEventListener('pointercancel', onTouchUp);
             app.stage.off('pointerdown', onPointerDown);
             app.stage.off('pointermove', onPointerMove);
             app.stage.off('pointerup', onPointerUp);

@@ -6,7 +6,9 @@ import path from 'path'
 // https://vite.dev/config/
 export default defineConfig({
   clearScreen: false,
-  base: './',
+  // Tauri desktop needs relative asset URLs; the Books deployment builds
+  // with VITE_BASE=/takeoff/ so assets resolve from the mounted path.
+  base: process.env.VITE_BASE || './',
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

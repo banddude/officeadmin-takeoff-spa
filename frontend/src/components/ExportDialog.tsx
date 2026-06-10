@@ -3,6 +3,7 @@ import { useProjectStore } from '../stores/useProjectStore';
 import { getAggregatedLegendItems } from '../utils/legend';
 import { invoke } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
+import { IS_TAURI } from '../platform/env';
 import { toast } from "sonner";
 import {
     Dialog,
@@ -38,6 +39,13 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ open, onOpenChange }
 
     const handleExport = async () => {
         if (!currentProject) return;
+
+        if (!IS_TAURI) {
+            toast.info("Marked-up PDF export is desktop-only for now. Use the Estimates CSV export on mobile.");
+            onOpenChange(false);
+            return;
+        }
+
         setIsExporting(true);
 
         try {

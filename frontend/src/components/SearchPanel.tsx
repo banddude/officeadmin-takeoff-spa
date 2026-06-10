@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Search, X, ChevronUp, ChevronDown, Loader2, File, Files, BrainCircuit } from 'lucide-react';
-import { invoke } from '@tauri-apps/api/core';
+import * as backend from '../platform/backend';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useProjectStore } from '@/stores/useProjectStore';
@@ -73,10 +73,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({ isOpen, onClose }) => 
         try {
             if (useSmartSearch) {
                 // Smart Search (Kreuzberg / Index)
-                const result = await invoke<IndexSearchResult>('search_index', {
-                    docId: pdf.id,
-                    query: query.trim()
-                });
+                const result = await backend.searchIndex(pdf.id, query.trim()) as IndexSearchResult;
                 setSmartResults(result.matches);
                 setTotalHits(result.matches.length);
                 setResults([]); // Clear standard results
@@ -87,21 +84,14 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({ isOpen, onClose }) => 
                 let searchResults: PageSearchResult[] = [];
 
                 if (scope === 'document') {
-                    searchResults = await invoke<PageSearchResult[]>('search_document', {
-                        id: pdf.id,
-                        query: query.trim(),
-                    });
+                    searchResults = await backend.searchDocument(pdf.id, query.trim()) as PageSearchResult[];
                 } else {
                     if (currentPageId) {
                         const parts = currentPageId.split(':');
                         if (parts.length >= 2) {
                             const pageIdx = parseInt(parts[1], 10);
                             if (!isNaN(pageIdx)) {
-                                const hits = await invoke<SearchHitQuad[]>('search_page', {
-                                    id: pdf.id,
-                                    pageIdx: pageIdx,
-                                    query: query.trim(),
-                                });
+                                const hits = await backend.searchPage(pdf.id, pageIdx, query.trim()) as SearchHitQuad[];
                                 if (hits.length > 0) {
                                     searchResults = [{ page_idx: pageIdx, hits }];
                                 }
@@ -255,10 +245,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({ isOpen, onClose }) => 
             // If we can't find coords, we can't zoom.
             // We'll try searching for the cleaned snippet text (first 20-30 chars?)
 
-            const searchResults = await invoke<PageSearchResult[]>('search_document', {
-                id: pdf.id,
-                query: query.trim(), // Try original query first
-            });
+            const searchResults = await backend.searchDocument(pdf.id, query.trim()) as PageSearchResult[];
 
             if (searchResults.length > 0) {
                 // Heuristic: If we have multiple smart results, maybe we can map them to standard results?

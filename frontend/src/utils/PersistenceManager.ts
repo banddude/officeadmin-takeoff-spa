@@ -12,6 +12,8 @@
 import { BaseDirectory, mkdir, readTextFile, writeTextFile, remove, exists } from '@tauri-apps/plugin-fs';
 import type { Project } from '../stores/useProjectStore';
 import { MigrationService } from './MigrationService';
+import { IS_TAURI } from '../platform/env';
+import { getWebStorage } from '../platform/storage';
 
 /** Minimal project info for the index */
 interface ProjectIndexItem {
@@ -55,6 +57,12 @@ export class PersistenceManager {
      */
     async init(): Promise<void> {
         if (this.isInitialized) return;
+
+        if (!IS_TAURI) {
+            // Web: storage drivers initialize lazily; nothing to set up.
+            this.isInitialized = true;
+            return;
+        }
 
         try {
             // 1. Ensure projects directory exists
@@ -113,6 +121,16 @@ export class PersistenceManager {
         try {
             if (!this.isInitialized) await this.init();
 
+            if (!IS_TAURI) {
+                const storage = getWebStorage();
+                for (const [id, project] of this.pendingSaves.entries()) {
+                    await storage.writeProject(project);
+                    this.onSaveComplete?.(id);
+                }
+                this.pendingSaves.clear();
+                return;
+            }
+
             // 1. Load current index
             let index: ProjectIndexItem[] = [];
             try {
@@ -168,6 +186,14 @@ export class PersistenceManager {
      */
     async loadAll(): Promise<ProjectIndexItem[]> {
         if (!this.isInitialized) await this.init();
+        if (!IS_TAURI) {
+            try {
+                return await getWebStorage().readIndex();
+            } catch (error) {
+                console.error('[Persistence] Failed to load web project index:', error);
+                return [];
+            }
+        }
         try {
             if (!(await exists(this.INDEX_FILE, { baseDir: BaseDirectory.AppData }))) {
                 return [];
@@ -188,6 +214,14 @@ export class PersistenceManager {
      */
     async loadProject(projectId: string): Promise<Project | null> {
         if (!this.isInitialized) await this.init();
+        if (!IS_TAURI) {
+            try {
+                return await getWebStorage().readProject(projectId);
+            } catch (error) {
+                console.error(`[Persistence] Failed to load web project ${projectId}:`, error);
+                return null;
+            }
+        }
         try {
             const filePath = `${this.PROJECTS_DIR}/${projectId}.json`;
             const data = await readTextFile(filePath, { baseDir: BaseDirectory.AppData });
@@ -203,6 +237,15 @@ export class PersistenceManager {
      */
     async deleteProject(projectId: string): Promise<void> {
         if (!this.isInitialized) await this.init();
+        if (!IS_TAURI) {
+            try {
+                await getWebStorage().deleteProject(projectId);
+                this.pendingSaves.delete(projectId);
+            } catch (error) {
+                console.error('[Persistence] Failed to delete web project:', error);
+            }
+            return;
+        }
         try {
             // 1. Remove individual file
             const filePath = `${this.PROJECTS_DIR}/${projectId}.json`;

@@ -73,16 +73,21 @@ const drawElectricalPlanSymbol = (
 
     switch (shape) {
         case 'receptacle':
-            g.circle(x, y, r).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
-            g.moveTo(x - r * 0.45, y - r * 0.18).lineTo(x + r * 0.45, y - r * 0.18);
-            strokeSymbol(g, w, color);
-            g.moveTo(x - r * 0.45, y + r * 0.18).lineTo(x + r * 0.45, y + r * 0.18);
-            strokeSymbol(g, w, color);
+            // US plan duplex receptacle: circle with two parallel lines
+            // passing through and extending beyond the circle
+            g.circle(x, y, r * 0.85).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
+            [-0.3, 0.3].forEach(offset => {
+                g.moveTo(x - r * 1.25, y + r * offset).lineTo(x + r * 1.25, y + r * offset);
+                strokeSymbol(g, w, color);
+            });
             return true;
         case 'quad':
-            g.circle(x, y, r).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
-            [-0.35, -0.1, 0.15, 0.4].forEach(offset => {
-                g.moveTo(x - r * 0.45, y + r * offset).lineTo(x + r * 0.45, y + r * offset);
+            // Fourplex: circle with a # through it (two horizontal, two vertical lines)
+            g.circle(x, y, r * 0.85).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
+            [-0.35, 0.35].forEach(offset => {
+                g.moveTo(x - r * 1.25, y + r * offset).lineTo(x + r * 1.25, y + r * offset);
+                strokeSymbol(g, w, color);
+                g.moveTo(x + r * offset, y - r * 1.25).lineTo(x + r * offset, y + r * 1.25);
                 strokeSymbol(g, w, color);
             });
             return true;
@@ -113,11 +118,9 @@ const drawElectricalPlanSymbol = (
             strokeSymbol(g, w, color);
             return true;
         case 'data':
-            g.poly([x, y - r, x + r, y, x, y + r, x - r, y]).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
-            g.moveTo(x - r * 0.45, y - r * 0.18).lineTo(x + r * 0.45, y - r * 0.18);
-            strokeSymbol(g, w, color);
-            g.moveTo(x - r * 0.45, y + r * 0.18).lineTo(x + r * 0.45, y + r * 0.18);
-            strokeSymbol(g, w, color);
+            // US plan data/comm outlet: triangle with left half filled
+            g.poly([x, y - r, x + r * 0.95, y + r * 0.7, x - r * 0.95, y + r * 0.7]).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });
+            g.poly([x, y - r, x, y + r * 0.7, x - r * 0.95, y + r * 0.7]).fill({ color, alpha: 1 });
             return true;
         case 'fan':
             g.circle(x, y, r).fill({ color: 0xffffff, alpha: 0.92 }).stroke({ width: selectedWidth, color });

@@ -4,9 +4,10 @@ import { type ProjectState, type Project, type PdfFile } from '../../types/store
 import { persistenceManager } from '../../utils/PersistenceManager';
 import { serializeProject, deserializeProject } from '../../utils/projectFileUtils';
 import { save, open } from '@tauri-apps/plugin-dialog';
-import { invoke } from '@tauri-apps/api/core';
 import { getHistoryManager } from '../../utils/HistoryManager';
 import { buildProtocolUrl } from '../../utils/platformUrl';
+import { IS_TAURI } from '../../platform/env';
+import * as backend from '../../platform/backend';
 
 // Initialize history manager (lazy init if needed, but here we can't easily)
 // Actually we need to share history manager.
@@ -22,12 +23,12 @@ const hydrateBackend = async (project: Project, updatePdf: (id: string, updates:
         if (pdf.path) {
             try {
                 console.log(`[Store] Re-opening PDF: ${pdf.name} (${pdf.id})`);
-                await invoke('open_file', { id: pdf.id, path: pdf.path });
+                await backend.openFile(pdf.id, pdf.path);
 
                 // Auto-retry ingestion if it was left stuck or failed
                 if (pdf.ingestionStatus === 'processing' || pdf.ingestionStatus === 'failed') {
                     console.log(`[Store] Retrying stuck ingestion for: ${pdf.name}`);
-                    invoke('ingest_file', { id: pdf.id, path: pdf.path })
+                    backend.ingestFile(pdf.id, pdf.path)
                         .then(() => {
                             console.log(`[Ingestion] Retry success for ${pdf.name}`);
                             updatePdf(pdf.id, { ingestionStatus: 'completed' });
@@ -265,12 +266,9 @@ export const createProjectSlice: StateCreator<
                     fileName = (file as any).name || fileName;
 
                     // Invoke backend to open file and get page count
-                    pageCount = await invoke<number>('open_file', {
-                        id: fileId,
-                        path: filePath
-                    });
+                    pageCount = await backend.openFile(fileId, filePath);
 
-                    // Note: We don't have file size easily here without another invoke, 
+                    // Note: We don't have file size easily here without another invoke,
                     // but it's optional in UI usually.
                 }
                 // Check if it's a browser File object
@@ -282,19 +280,16 @@ export const createProjectSlice: StateCreator<
                     // @ts-ignore
                     filePath = file.path;
 
-                    if (filePath) {
-                        pageCount = await invoke<number>('open_file', {
-                            id: fileId,
-                            path: filePath
-                        });
+                    if (filePath && IS_TAURI) {
+                        pageCount = await backend.openFile(fileId, filePath);
+                    } else if (!IS_TAURI) {
+                        // Pure web File: open via pdf.js and persist bytes
+                        // (Books API in integrated mode, IndexedDB standalone).
+                        const bytes = new Uint8Array(await file.arrayBuffer());
+                        const opened = await backend.openFileFromBytes(fileId, fileName, bytes);
+                        pageCount = opened.pageCount;
+                        filePath = opened.pathToken;
                     } else {
-                        // If no path (e.g. pure web File), we can't easily use 'open_file' which expects a path.
-                        // We would need to read bytes and save to temp file.
-                        // For now, consistent with "Zero-Serialization", we assume we have paths.
-                        // If we fall here, we might fail or need fallback.
-                        // Let's log warning and skip or try legacy way? 
-                        // Legacy way used arrayBuffer which is banned for large files.
-                        // We will throw error for now as we want to enforce efficient path usage.
                         console.error('File object missing path. Cannot upload in zero-serialization mode.');
                         continue;
                     }
@@ -322,12 +317,7 @@ export const createProjectSlice: StateCreator<
                     );
 
                     const chunkThumbs = await Promise.all(
-                        chunk.map(pageNum =>
-                            invoke<string>('generate_page_thumbnail', {
-                                id: fileId,
-                                pageNumber: pageNum
-                            })
-                        )
+                        chunk.map(pageNum => backend.generatePageThumbnail(fileId, pageNum))
                     );
                     thumbnails.push(...chunkThumbs);
                 }
@@ -337,7 +327,7 @@ export const createProjectSlice: StateCreator<
 
                 // Fire and forget ingestion
                 // We do this AFTER adding the PDF to state so the UI shows it immediately
-                invoke('ingest_file', { id: fileId, path: filePath })
+                backend.ingestFile(fileId, filePath)
                     .then(() => {
                         console.log(`[Ingestion] Success for ${fileName}`);
                         get().updatePdf(fileId, { ingestionStatus: 'completed' });
@@ -431,6 +421,14 @@ export const createProjectSlice: StateCreator<
         const { currentProject, projectFilePath } = get();
         if (!currentProject) return false;
 
+        // Web: persistence is automatic (Books API / IndexedDB), no file dialogs.
+        if (!IS_TAURI) {
+            persistenceManager.queueSave(currentProject);
+            await persistenceManager.flush();
+            set({ hasUnsavedChanges: false, isSaving: false });
+            return true;
+        }
+
         set({ isSaving: true });
         try {
             let path = projectFilePath;
@@ -443,7 +441,7 @@ export const createProjectSlice: StateCreator<
 
             if (path) {
                 const projectData = await serializeProject(currentProject); // Utils to implement
-                await invoke('save_project_file', { path, data: projectData });
+                await backend.saveProjectFile(path, projectData);
                 set({
                     projectFilePath: path,
                     hasUnsavedChanges: false,
@@ -464,6 +462,11 @@ export const createProjectSlice: StateCreator<
         const { currentProject } = get();
         if (!currentProject) return false;
 
+        // Web: no .ptf files; saving happens through the storage driver.
+        if (!IS_TAURI) {
+            return get().saveProjectToFile();
+        }
+
         set({ isSaving: true });
         try {
             const path = await save({
@@ -473,7 +476,7 @@ export const createProjectSlice: StateCreator<
 
             if (path) {
                 const projectData = await serializeProject(currentProject);
-                await invoke('save_project_file', { path, data: projectData });
+                await backend.saveProjectFile(path, projectData);
                 set({
                     projectFilePath: path,
                     hasUnsavedChanges: false,
@@ -491,6 +494,10 @@ export const createProjectSlice: StateCreator<
     },
 
     openProjectFile: async () => {
+        if (!IS_TAURI) {
+            console.warn('[Store] .ptf project files are desktop-only; web projects load from storage.');
+            return;
+        }
         try {
             const path = await open({
                 filters: [{ name: 'ProTakeoff Project', extensions: ['ptf'] }],
@@ -499,7 +506,7 @@ export const createProjectSlice: StateCreator<
 
             if (path && typeof path === 'string') {
                 set({ isLoadingProject: true });
-                const content = await invoke<string>('load_project_file', { path });
+                const content = await backend.loadProjectFile(path);
                 const project = await deserializeProject(content); // Utils to implement
 
                 if (project) {

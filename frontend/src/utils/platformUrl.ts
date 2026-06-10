@@ -7,17 +7,28 @@
  */
 
 import { platform } from '@tauri-apps/plugin-os';
+import { IS_TAURI } from '../platform/env';
 
 /** Cached platform value to avoid repeated async calls */
 let cachedPlatform: string | null = null;
 
 /**
  * Initialize the platform cache. Call this early in app startup.
+ * In a plain browser this falls back to user-agent sniffing so the
+ * app boots without the Tauri OS plugin.
  */
 export async function initPlatform(): Promise<string> {
     if (!cachedPlatform) {
-        // Initialize
-        cachedPlatform = await platform();
+        if (IS_TAURI) {
+            cachedPlatform = await platform();
+        } else {
+            const ua = navigator.userAgent;
+            if (/iPad|iPhone|iPod/.test(ua)) cachedPlatform = 'ios';
+            else if (/Android/.test(ua)) cachedPlatform = 'android';
+            else if (/Mac/.test(ua)) cachedPlatform = 'macos';
+            else if (/Windows/.test(ua)) cachedPlatform = 'windows';
+            else cachedPlatform = 'linux';
+        }
         console.log(`[platformUrl] Initialized platform: ${cachedPlatform}`);
     }
     return cachedPlatform;

@@ -11,9 +11,9 @@ import {
     DialogDescription,
     DialogFooter
 } from './ui/dialog';
-import { open } from '@tauri-apps/plugin-dialog';
 import { FileSelectionView } from './FileSelectionView';
 import { Spinner } from './ui/spinner';
+import { pickPdfFiles, pickedKey, pickedToUpload, type PickedPdf } from '../platform/filePicker';
 
 export const NewProjectModal: React.FC = () => {
     const showNewProjectWizard = useProjectStore(useCallback(s => s.showNewProjectWizard, []));
@@ -24,7 +24,7 @@ export const NewProjectModal: React.FC = () => {
     const setShowWelcomeModal = useProjectStore(useCallback(s => s.setShowWelcomeModal, []));
 
     const [wizardStep, setWizardStep] = useState<'name' | 'files'>('name');
-    const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
+    const [selectedFiles, setSelectedFiles] = useState<PickedPdf[]>([]);
     const [projectName, setProjectName] = useState('');
     const [isProcessing, setIsProcessing] = useState(false);
 
@@ -33,30 +33,27 @@ export const NewProjectModal: React.FC = () => {
         if (showNewProjectWizard) {
             setWizardStep('name');
             setProjectName('');
-            setSelectedPaths([]);
+            setSelectedFiles([]);
             setIsProcessing(false);
         }
     }, [showNewProjectWizard]);
 
     const handleAddFiles = async () => {
         try {
-            const selected = await open({
-                multiple: true,
-                filters: [{ name: 'PDF', extensions: ['pdf'] }]
-            });
-            if (selected) {
-                const newPaths = Array.isArray(selected) ? selected : [selected];
-                // Avoid duplicates
-                const unique = [...new Set([...selectedPaths, ...newPaths])];
-                setSelectedPaths(unique);
+            const picked = await pickPdfFiles();
+            if (picked.length > 0) {
+                setSelectedFiles(prev => {
+                    const existing = new Set(prev.map(pickedKey));
+                    return [...prev, ...picked.filter(p => !existing.has(pickedKey(p)))];
+                });
             }
         } catch (err) {
             console.error('File selection error:', err);
         }
     };
 
-    const handleRemoveFile = (pathToRemove: string) => {
-        setSelectedPaths(prev => prev.filter(p => p !== pathToRemove));
+    const handleRemoveFile = (keyToRemove: string) => {
+        setSelectedFiles(prev => prev.filter(p => pickedKey(p) !== keyToRemove));
     };
 
     const handleCreateProject = async () => {
@@ -66,12 +63,8 @@ export const NewProjectModal: React.FC = () => {
         try {
             createProject(projectName.trim());
 
-            if (selectedPaths.length > 0) {
-                const mockFiles = selectedPaths.map(path => ({
-                    path,
-                    name: path.split(/[\\/]/).pop() || 'document.pdf'
-                }));
-                await uploadPdfs(mockFiles);
+            if (selectedFiles.length > 0) {
+                await uploadPdfs(selectedFiles.map(pickedToUpload));
             }
 
             // Enforce file association: Prompt to save immediately
@@ -111,7 +104,7 @@ export const NewProjectModal: React.FC = () => {
                         />
                     ) : (
                         <FileSelectionView
-                            selectedPaths={selectedPaths}
+                            selectedPaths={selectedFiles.map(pickedKey)}
                             onAddFiles={handleAddFiles}
                             onRemoveFile={handleRemoveFile}
                         />
@@ -140,7 +133,7 @@ export const NewProjectModal: React.FC = () => {
                                     Creating...
                                 </>
                             ) : (
-                                selectedPaths.length > 0 ? `Create with ${selectedPaths.length} Files` : 'Skip & Create'
+                                selectedFiles.length > 0 ? `Create with ${selectedFiles.length} Files` : 'Skip & Create'
                             )}
                         </Button>
                     )}

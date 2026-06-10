@@ -11,7 +11,7 @@ export interface ExtendedTemplate extends ItemTemplate {
  */
 export async function loadBundledTemplates(): Promise<ExtendedTemplate[]> {
     try {
-        const response = await fetch('/example_templates.json');
+        const response = await fetch(`${import.meta.env.BASE_URL}example_templates.json`);
         if (!response.ok) {
             console.warn('Failed to load bundled templates:', response.statusText);
             return [];

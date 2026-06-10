@@ -27,6 +27,8 @@ import {
 // Import extracted components
 import { useEstimateData, EstimatesHeader, createEstimateColumns, DEFAULT_COLUMN_ORDER } from './estimates';
 import type { SubItem } from '../types/estimate';
+import { canExportToBooks, exportEstimatesToBooks } from '../platform/booksExport';
+import { toast } from 'sonner';
 
 export const EstimatesView: React.FC = () => {
     const currentProject = useProjectStore(state => state.currentProject);
@@ -125,6 +127,26 @@ export const EstimatesView: React.FC = () => {
         }
     };
 
+    const [isSendingToBooks, setIsSendingToBooks] = useState(false);
+    const handleSendToBooks = async () => {
+        if (!currentProject || isSendingToBooks) return;
+        setIsSendingToBooks(true);
+        try {
+            const result = await exportEstimatesToBooks(data, currentProject.name);
+            toast.success(`Draft quote ${result.quoteNumber} created in Books`, {
+                action: result.url ? {
+                    label: 'Open quote',
+                    onClick: () => window.open(result.url, '_blank'),
+                } : undefined,
+                duration: 10000,
+            });
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : 'Send to Books failed');
+        } finally {
+            setIsSendingToBooks(false);
+        }
+    };
+
     if (!currentProject) {
         return (
             <div className="flex items-center justify-center h-full text-muted-foreground">
@@ -148,6 +170,8 @@ export const EstimatesView: React.FC = () => {
                 table={table}
                 onExport={handleExport}
                 onMoveColumn={moveColumn}
+                onSendToBooks={canExportToBooks() ? handleSendToBooks : undefined}
+                isSendingToBooks={isSendingToBooks}
             />
 
             {/* Table */}

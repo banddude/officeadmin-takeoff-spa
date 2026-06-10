@@ -8,9 +8,9 @@ import {
     DialogFooter
 } from './ui/dialog';
 import { Button } from './ui/button';
-import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 import { FileSelectionView } from './FileSelectionView';
 import { Spinner } from './ui/spinner';
+import { pickPdfFiles, pickedKey, pickedToUpload, type PickedPdf } from '../platform/filePicker';
 
 interface AddPagesModalProps {
     open: boolean;
@@ -23,39 +23,33 @@ export const AddPagesModal: React.FC<AddPagesModalProps> = ({
     onOpenChange,
     onUpload
 }) => {
-    const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
+    const [selectedFiles, setSelectedFiles] = useState<PickedPdf[]>([]);
     const [isProcessing, setIsProcessing] = useState(false);
 
     const handleAddFiles = async () => {
         try {
-            const selected = await openFileDialog({
-                multiple: true,
-                filters: [{ name: 'PDF', extensions: ['pdf'] }]
-            });
-            if (selected) {
-                const newPaths = Array.isArray(selected) ? selected : [selected];
-                const unique = [...new Set([...selectedPaths, ...newPaths])];
-                setSelectedPaths(unique);
+            const picked = await pickPdfFiles();
+            if (picked.length > 0) {
+                setSelectedFiles(prev => {
+                    const existing = new Set(prev.map(pickedKey));
+                    return [...prev, ...picked.filter(p => !existing.has(pickedKey(p)))];
+                });
             }
         } catch (err) {
             console.error('File selection error:', err);
         }
     };
 
-    const handleRemoveFile = (pathToRemove: string) => {
-        setSelectedPaths(prev => prev.filter(p => p !== pathToRemove));
+    const handleRemoveFile = (keyToRemove: string) => {
+        setSelectedFiles(prev => prev.filter(p => pickedKey(p) !== keyToRemove));
     };
 
     const handleUpload = async () => {
-        if (selectedPaths.length === 0) return;
+        if (selectedFiles.length === 0) return;
         setIsProcessing(true);
         try {
-            const mockFiles = selectedPaths.map(path => ({
-                path,
-                name: path.split(/[\\/]/).pop() || 'document.pdf'
-            }));
-            await onUpload(mockFiles);
-            setSelectedPaths([]);
+            await onUpload(selectedFiles.map(pickedToUpload));
+            setSelectedFiles([]);
             onOpenChange(false);
         } catch (error) {
             console.error("Failed to upload pages:", error);
@@ -66,7 +60,7 @@ export const AddPagesModal: React.FC<AddPagesModalProps> = ({
 
     const handleClose = (isOpen: boolean) => {
         if (!isOpen) {
-            setSelectedPaths([]);
+            setSelectedFiles([]);
             setIsProcessing(false);
         }
         onOpenChange(isOpen);
@@ -84,7 +78,7 @@ export const AddPagesModal: React.FC<AddPagesModalProps> = ({
 
                 <div className="py-4">
                     <FileSelectionView
-                        selectedPaths={selectedPaths}
+                        selectedPaths={selectedFiles.map(pickedKey)}
                         onAddFiles={handleAddFiles}
                         onRemoveFile={handleRemoveFile}
                     />
@@ -92,14 +86,14 @@ export const AddPagesModal: React.FC<AddPagesModalProps> = ({
 
                 <DialogFooter>
                     <Button variant="ghost" onClick={() => handleClose(false)} disabled={isProcessing}>Cancel</Button>
-                    <Button onClick={handleUpload} disabled={isProcessing || selectedPaths.length === 0}>
+                    <Button onClick={handleUpload} disabled={isProcessing || selectedFiles.length === 0}>
                         {isProcessing ? (
                             <>
                                 <Spinner className="size-4 mr-2" />
                                 Adding...
                             </>
                         ) : (
-                            `Add ${selectedPaths.length > 0 ? selectedPaths.length : ''} Files`
+                            `Add ${selectedFiles.length > 0 ? selectedFiles.length : ''} Files`
                         )}
                     </Button>
                 </DialogFooter>

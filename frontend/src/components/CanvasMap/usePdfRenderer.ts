@@ -4,6 +4,8 @@ import { useProjectStore } from '../../stores/useProjectStore';
 import type { CanvasHookProps } from './types';
 import { RENDER_ZOOM } from '../../utils/scales';
 import { buildProtocolUrl } from '../../utils/platformUrl';
+import { IS_TAURI } from '../../platform/env';
+import * as pdfEngine from '../../platform/pdfEngine';
 
 interface UsePdfRendererProps extends CanvasHookProps {
     isAppReady: boolean;
@@ -47,36 +49,48 @@ export const usePdfRenderer = ({ refs, fitToScreen, isAppReady }: UsePdfRenderer
                 return;
             }
 
-            // Construct Virtual URL (platform-aware)
             const zoom = RENDER_ZOOM;
-            const url = buildProtocolUrl(`/page/${pdfId}/${pageIndex}.png?zoom=${zoom}`);
-            console.log(`[usePdfRenderer] Loading PDF Page: ${url} (Id: ${pdfId}, Page: ${pageIndex})`);
-
-
             setIsLoading(true);
 
             try {
-                console.log('[usePdfRenderer] Starting PIXI.Assets.load...');
-                // Ensure we handle CORS
-                const texture = await PIXI.Assets.load({
-                    src: url,
-                    data: { crossOrigin: 'anonymous' }
-                });
+                let sprite: PIXI.Sprite;
 
-
-
-                if (!pdfLayerRef.current) {
-                    console.warn('[usePdfRenderer] Component unmounted during load');
-                    return;
+                if (IS_TAURI) {
+                    // Desktop: rasterized by the Rust backend via custom protocol
+                    const url = buildProtocolUrl(`/page/${pdfId}/${pageIndex}.png?zoom=${zoom}`);
+                    console.log(`[usePdfRenderer] Loading PDF Page: ${url} (Id: ${pdfId}, Page: ${pageIndex})`);
+                    const texture = await PIXI.Assets.load({
+                        src: url,
+                        data: { crossOrigin: 'anonymous' }
+                    });
+                    if (!pdfLayerRef.current) {
+                        console.warn('[usePdfRenderer] Component unmounted during load');
+                        return;
+                    }
+                    sprite = new PIXI.Sprite(texture);
+                } else {
+                    // Web: rasterize with pdf.js, hand the canvas to Pixi
+                    const { canvas, logicalWidth, logicalHeight } =
+                        await pdfEngine.renderPageForDisplay(pdfId, pageIndex, zoom);
+                    if (!pdfLayerRef.current) {
+                        console.warn('[usePdfRenderer] Component unmounted during load');
+                        return;
+                    }
+                    const texture = PIXI.Texture.from(canvas);
+                    sprite = new PIXI.Sprite(texture);
+                    // Keep world coordinates identical to desktop even if the
+                    // raster was capped for mobile canvas limits.
+                    sprite.width = logicalWidth;
+                    sprite.height = logicalHeight;
                 }
 
-                console.log('[usePdfRenderer] Texture loaded successfully:', texture);
+                // Free the previous page's texture (important on iPhone memory budgets)
+                for (const child of [...pdfLayer.children]) {
+                    if (child instanceof PIXI.Sprite && !IS_TAURI) {
+                        child.texture.destroy(true);
+                    }
+                }
                 pdfLayer.removeChildren();
-                const sprite = new PIXI.Sprite(texture);
-
-                // Adjust position/scale if needed?
-                // Usually we just place it at 0,0 and let viewport camera handle zoom/pan.
-
 
                 pdfLayer.addChild(sprite);
 
@@ -108,7 +122,7 @@ export const usePdfRenderer = ({ refs, fitToScreen, isAppReady }: UsePdfRenderer
                 }
 
             } catch (err) {
-                console.error("[usePdfRenderer] Failed to load PDF page texture", url, err);
+                console.error(`[usePdfRenderer] Failed to load PDF page texture (Id: ${pdfId}, Page: ${pageIndex})`, err);
                 setIsLoading(false);
             }
         };

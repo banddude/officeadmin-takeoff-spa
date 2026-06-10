@@ -1,5 +1,6 @@
 import { listen } from '@tauri-apps/api/event';
 import { useEffect } from 'react';
+import { IS_TAURI } from '../platform/env';
 
 interface MenuEventHandlers {
     onNewProject?: () => void;
@@ -18,6 +19,9 @@ interface MenuEventHandlers {
  */
 export function useMenuEvents(handlers: MenuEventHandlers) {
     useEffect(() => {
+        // Native menus only exist in the Tauri desktop shell
+        if (!IS_TAURI) return;
+
         const unlisten = listen<string>('menu-event', (event) => {
             console.log('[Menu Event]', event.payload);
 

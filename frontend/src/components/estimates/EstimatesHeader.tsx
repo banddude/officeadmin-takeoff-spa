@@ -1,5 +1,5 @@
 import React from 'react';
-import { Download, ChevronDown, ArrowLeft, ArrowRight } from 'lucide-react';
+import { Download, ChevronDown, ArrowLeft, ArrowRight, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -19,6 +19,8 @@ interface EstimatesHeaderProps {
     table: Table<EstimateItem>;
     onExport: () => void;
     onMoveColumn: (columnId: string, direction: 'left' | 'right') => void;
+    onSendToBooks?: () => void;
+    isSendingToBooks?: boolean;
 }
 
 export const EstimatesHeader: React.FC<EstimatesHeaderProps> = ({
@@ -28,6 +30,8 @@ export const EstimatesHeader: React.FC<EstimatesHeaderProps> = ({
     table,
     onExport,
     onMoveColumn,
+    onSendToBooks,
+    isSendingToBooks,
 }) => {
     return (
         <div className="flex items-center justify-between mb-6">
@@ -80,6 +84,12 @@ export const EstimatesHeader: React.FC<EstimatesHeaderProps> = ({
                     <Download className="h-4 w-4" />
                     Export CSV
                 </Button>
+                {onSendToBooks && (
+                    <Button onClick={onSendToBooks} size="sm" className="h-8 gap-2" disabled={isSendingToBooks}>
+                        <Send className="h-4 w-4" />
+                        {isSendingToBooks ? 'Sending…' : 'Send to Books Quote'}
+                    </Button>
+                )}
             </div>
         </div>
     );

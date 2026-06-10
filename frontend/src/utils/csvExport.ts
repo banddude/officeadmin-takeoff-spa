@@ -62,6 +62,7 @@ export const generateEstimatesCSVContent = (items: EstimateItem[], visibleColumn
  */
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
+import { IS_TAURI } from '../platform/env';
 
 /**
  * Downloads the estimates as a CSV file.
@@ -79,9 +80,20 @@ export const downloadEstimatesCSV = async (
 
     const csvContent = generateEstimatesCSVContent(items, visibleColumnIds);
 
-    // Check if running in Tauri environment (by checking for window.__TAURI_INTERNALS__ or similar, 
-    // but importing plugins usually throws if not available, OR we just try-catch the native save).
-    // A safer check is usually checking if we can access the Tauri API.
+    if (!IS_TAURI) {
+        // Browser (incl. iOS Safari): plain blob download
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.setAttribute('href', url);
+        link.setAttribute('download', fileName);
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        return;
+    }
 
     try {
         // Try Tauri Native Save
