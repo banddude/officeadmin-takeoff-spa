@@ -27,7 +27,8 @@ import {
     AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
 import { Ruler } from 'lucide-react';
-import { isSmallScreen, isBooksIntegrated } from '../platform/env';
+import { isSmallScreen, isBooksIntegrated, IS_TOUCH_DEVICE } from '../platform/env';
+import { MobileTakeoffBar } from './MobileTakeoffBar';
 
 export const AppLayout: React.FC = () => {
     const currentProject = useProjectStore(useCallback(state => state.currentProject, []));
@@ -251,6 +252,11 @@ export const AppLayout: React.FC = () => {
 
                     {/* Middle Spacer (Allows clicks to pass through to Canvas) */}
                     <div className="flex-1 relative min-h-0">
+                        {/* Touch-first counting controls (undo, item switcher, new item) */}
+                        {(IS_TOUCH_DEVICE || isSmallScreen()) &&
+                            sidebarView !== 'estimates' && sidebarView !== 'templates' && (
+                                <MobileTakeoffBar />
+                            )}
                         {/* If specific views are active, cover the canvas opacity */}
                         {sidebarView === 'estimates' && (
                             <div className="absolute inset-0 z-20 pointer-events-auto bg-background">
