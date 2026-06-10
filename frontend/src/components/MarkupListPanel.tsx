@@ -79,6 +79,21 @@ export const MarkupListPanel: React.FC<MarkupListPanelProps> = ({ height, isColl
     const setSidebarView = useProjectStore(state => state.setSidebarView);
     const toggleSidebar = useProjectStore(state => state.toggleSidebar);
     const sidebarCollapsed = useProjectStore(state => state.sidebarCollapsed);
+    const renameGroup = useProjectStore(state => state.renameGroup);
+
+    // Inline group rename state (bulk retag every item in a group)
+    const [editingGroup, setEditingGroup] = useState<string | null>(null);
+    const [groupDraft, setGroupDraft] = useState('');
+
+    const startGroupEdit = (group: string) => {
+        setEditingGroup(group);
+        setGroupDraft(group === 'Ungrouped' ? '' : group);
+    };
+    const commitGroupEdit = () => {
+        if (editingGroup) renameGroup(editingGroup, groupDraft);
+        setEditingGroup(null);
+        setGroupDraft('');
+    };
 
     // Select pageMetadata directly to ensure reactivity when scale changes
     // Using getPageScale function doesn't work because its reference doesn't change when data changes
@@ -453,16 +468,42 @@ export const MarkupListPanel: React.FC<MarkupListPanelProps> = ({ height, isColl
                             table.getRowModel().rows.map(row => {
                                 // Group Header Row
                                 if (row.getIsGrouped()) {
+                                    const groupValue = row.getValue('group') as string;
+                                    const isEditingThis = editingGroup === groupValue;
                                     return (
                                         <TableRow
                                             key={row.id}
-                                            className="bg-accent/50 hover:bg-accent cursor-pointer"
-                                            onClick={row.getToggleExpandedHandler()}
+                                            className="bg-accent/50 hover:bg-accent"
                                         >
                                             <TableCell colSpan={table.getVisibleLeafColumns().filter(c => c.id !== 'group').length} className="h-8 px-2 py-1">
                                                 <div className="flex items-center gap-2 font-semibold text-xs">
-                                                    {row.getIsExpanded() ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                                                    <span>{row.getValue('group')}</span>
+                                                    <button onClick={row.getToggleExpandedHandler()} className="flex items-center">
+                                                        {row.getIsExpanded() ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                                                    </button>
+                                                    {isEditingThis ? (
+                                                        <input
+                                                            autoFocus
+                                                            value={groupDraft}
+                                                            onChange={(e) => setGroupDraft(e.target.value)}
+                                                            onBlur={commitGroupEdit}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === 'Enter') commitGroupEdit();
+                                                                if (e.key === 'Escape') { setEditingGroup(null); setGroupDraft(''); }
+                                                            }}
+                                                            placeholder="Group name"
+                                                            className="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 text-xs font-semibold outline-none focus:ring-1 focus:ring-primary"
+                                                            style={{ fontSize: '16px' }}
+                                                        />
+                                                    ) : (
+                                                        <button
+                                                            onClick={() => startGroupEdit(groupValue)}
+                                                            className="flex items-center gap-1.5 group/edit"
+                                                            title="Rename group (applies to all items in it)"
+                                                        >
+                                                            <span>{groupValue}</span>
+                                                            <Pencil size={12} className="opacity-40 group-hover/edit:opacity-100" />
+                                                        </button>
+                                                    )}
                                                     <span className="text-muted-foreground font-normal">({row.subRows.length})</span>
                                                 </div>
                                             </TableCell>

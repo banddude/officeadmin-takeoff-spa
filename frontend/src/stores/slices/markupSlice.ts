@@ -48,6 +48,7 @@ export interface MarkupSlice {
     continueRecording: (markupId: string) => void;
     setRecordingMarkupId: (id: string | null) => void;
     moveCountPoints: (sourceId: string, pointIndices: number[], targetId: string | null, targetProperties?: Record<string, unknown>) => void;
+    renameGroup: (oldGroup: string, newGroup: string) => void;
 }
 
 export const createMarkupSlice: StateCreator<
@@ -679,5 +680,41 @@ export const createMarkupSlice: StateCreator<
             selectedShapeIndices: {},
             recordingMarkupId: pageMarkups[targetIdx].id,
         };
+    }),
+
+    // Rename a group across every markup on the current page that carries it.
+    // Bulk operation so the user can retag "Lighting" -> "Lighting - Level 2"
+    // from the table without touching each item.
+    renameGroup: (oldGroup, newGroup) => set((state) => {
+        if (!state.currentProject) return {};
+        const trimmed = newGroup.trim();
+        if (!trimmed || trimmed === oldGroup) return {};
+
+        const pageId = state.currentPageId || 'default';
+        const pageMarkups = state.currentProject.markups[pageId] || [];
+
+        let changed = false;
+        const updated = pageMarkups.map((m): Markup => {
+            const props = m.properties as BaseProperties & { group?: string };
+            const currentGroup = props.group || 'Ungrouped';
+            if (currentGroup !== oldGroup) return m;
+            changed = true;
+            markupManager.markDirty(m.id);
+            // 'Ungrouped' is a display placeholder, not a stored value; setting a
+            // real name promotes those items into the new named group.
+            return { ...m, properties: { ...m.properties, group: trimmed } } as Markup;
+        });
+
+        if (!changed) return {};
+
+        const newProject = {
+            ...state.currentProject,
+            updatedAt: new Date().toISOString(),
+            markups: { ...state.currentProject.markups, [pageId]: updated },
+        };
+
+        historyManager.push(state.currentProject, newProject, 'renameGroup');
+        persistenceManager.queueSave(newProject);
+        return { currentProject: newProject };
     }),
 });

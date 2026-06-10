@@ -278,6 +278,7 @@ export interface ProjectState {
     updateMarkup: (id: string, updates: Partial<Markup> | Partial<Markup['properties']>) => void; // Support both
     deleteMarkup: (id: string) => void;
     moveCountPoints: (sourceId: string, pointIndices: number[], targetId: string | null, targetProperties?: Record<string, unknown>) => void;
+    renameGroup: (oldGroup: string, newGroup: string) => void;
 
     // Legend Actions
     toggleLegend: () => void;
