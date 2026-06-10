@@ -1,5 +1,40 @@
 # ProTakeoff Authless, Handoff Document
 
+## Update 2026-06-10: Web port + OfficeAdmin Books integration (Aiva)
+
+The frontend now runs in two shells: the original Tauri desktop app, and a pure
+browser build embedded in OfficeAdmin Books at books.officeadmin.io. All shell
+differences live in `frontend/src/platform/`:
+
+| File | Purpose |
+|------|---------|
+| `platform/env.ts` | IS_TAURI / web detection, `?project=` Books linkage, small-screen check |
+| `platform/pdfEngine.ts` | pdf.js engine: page rendering (iOS canvas caps with desktop-identical coordinates), thumbnails, text search |
+| `platform/backend.ts` | Shim for every Rust `invoke` call; routes to pdf.js + web storage in the browser |
+| `platform/storage.ts` | Books API driver (presigned R2 uploads) and IndexedDB fallback |
+| `platform/filePicker.ts` | Native dialog vs `<input type=file>` |
+| `platform/booksExport.ts` | "Send to Books Quote" from the Estimates view |
+
+Touch support is in `useEventHandlers.ts`: tap = tool action, one-finger drag =
+pan, two-finger pinch = zoom, double-tap = finish drawing. Pixi stage handlers
+ignore raw touch pointers; taps are re-dispatched as synthetic mouse events.
+
+Build for Books: `VITE_BASE=/takeoff/ npm run build`, copy `dist/` to
+`officeadmin-books/public/takeoff/`. Books mode boots straight into a workspace
+(`?workspace=<id>`, `?new=1`, or most recent), no welcome modal; the Takeoff
+tab in Books is the workspace picker.
+
+Books side (repo `~/code/officeadmin-books`, branch `ship/takeoff-workspace`):
+`takeoff_workspace` + `takeoff_file` tables, API under
+`/api/v1/projects/[id]/takeoff` (state CRUD, presigned plan upload/download,
+export-quote), project Takeoff tab with header-on-top iframe embed.
+IMPORTANT: do not push that repo without Mike's go-ahead, pushes trigger
+Vercel builds and everything runs on free tiers.
+
+The desktop Tauri app is unchanged in behavior (`npm run tauri dev`).
+
+---
+
 **Date:** 2026-06-09
 **Location:** `/Users/mikeshaffer/protakeoff-authless/`
 **Copied from:** `/Users/mikeshaffer/.tmp/protakeoff-authless/`
