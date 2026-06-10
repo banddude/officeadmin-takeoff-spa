@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useProjectStore, type Markup, type ItemVariable } from '../stores/useProjectStore';
-import { Trash2, Disc, Eye, EyeOff, ChevronDown, ChevronRight, ArrowLeft, ArrowRight, Columns, ChevronUp } from 'lucide-react';
+import { Trash2, Disc, Eye, EyeOff, ChevronDown, ChevronRight, ArrowLeft, ArrowRight, Columns, ChevronUp, Pencil } from 'lucide-react';
 
 import { getMarkupValueDisplay } from '../utils/measurementUnits';
 import { cn } from "@/lib/utils";
@@ -76,6 +76,9 @@ export const MarkupListPanel: React.FC<MarkupListPanelProps> = ({ height, isColl
     const setSelectedMarkupIds = useProjectStore(state => state.setSelectedMarkupIds);
     const continueRecording = useProjectStore(state => state.continueRecording);
     const recordingMarkupId = useProjectStore(state => state.recordingMarkupId);
+    const setSidebarView = useProjectStore(state => state.setSidebarView);
+    const toggleSidebar = useProjectStore(state => state.toggleSidebar);
+    const sidebarCollapsed = useProjectStore(state => state.sidebarCollapsed);
 
     // Select pageMetadata directly to ensure reactivity when scale changes
     // Using getPageScale function doesn't work because its reference doesn't change when data changes
@@ -267,8 +270,21 @@ export const MarkupListPanel: React.FC<MarkupListPanelProps> = ({ height, isColl
                 const isRecording = recordingMarkupId === m.id;
                 const showRecordBtn = ['segment', 'linear', 'area', 'count', 'draw'].includes(m.type);
 
+                const handleEdit = () => {
+                    setSelectedMarkupIds([m.id]);
+                    setSidebarView('properties');
+                    if (sidebarCollapsed) toggleSidebar();
+                };
+
                 return (
                     <div className="flex justify-end gap-1">
+                        <button
+                            onClick={(e) => { e.stopPropagation(); handleEdit(); }}
+                            title="Edit properties"
+                            className="p-1 rounded hover:bg-muted text-muted-foreground"
+                        >
+                            <Pencil size={14} />
+                        </button>
                         {showRecordBtn && (
                             <button
                                 onClick={(e) => { e.stopPropagation(); continueRecording(m.id); }}
@@ -294,7 +310,7 @@ export const MarkupListPanel: React.FC<MarkupListPanelProps> = ({ height, isColl
                 );
             },
         },
-    ], [recordingMarkupId, continueRecording, toggleMarkupVisibility, deleteMarkup]);
+    ], [recordingMarkupId, continueRecording, toggleMarkupVisibility, deleteMarkup, setSidebarView, toggleSidebar, sidebarCollapsed]);
 
     const table = useReactTable({
         data,

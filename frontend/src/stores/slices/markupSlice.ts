@@ -47,6 +47,7 @@ export interface MarkupSlice {
     cancelCutout: () => void;
     continueRecording: (markupId: string) => void;
     setRecordingMarkupId: (id: string | null) => void;
+    moveCountPoints: (sourceId: string, pointIndices: number[], targetId: string | null, targetProperties?: Record<string, unknown>) => void;
 }
 
 export const createMarkupSlice: StateCreator<
@@ -582,6 +583,101 @@ export const createMarkupSlice: StateCreator<
             recordingMarkupId: markupId,
             toolSessionId: state.toolSessionId + 1,
             lastActiveTool: state.activeTool !== 'select' ? state.activeTool : state.lastActiveTool,
+        };
+    }),
+
+    moveCountPoints: (sourceId, pointIndices, targetId, targetProperties) => set((state) => {
+        if (!state.currentProject) return {};
+
+        const pageId = state.currentPageId || 'default';
+        const pageMarkups = [...(state.currentProject.markups[pageId] || [])];
+
+        const sourceIdx = pageMarkups.findIndex(m => m.id === sourceId);
+        if (sourceIdx === -1) return {};
+        const source = pageMarkups[sourceIdx];
+        if (source.type !== 'count') return {};
+
+        // Extract the points to move
+        const pointsToMove = pointIndices
+            .sort((a, b) => b - a) // sort descending so splice indices stay valid
+            .map(i => source.paths[0]?.[i])
+            .filter(Boolean);
+
+        if (pointsToMove.length === 0) return {};
+
+        // Remove points from source
+        const newSourcePoints = source.paths[0].filter((_, i) => !pointIndices.includes(i));
+        const sourceIsEmpty = newSourcePoints.length === 0;
+
+        let target: Markup;
+        let targetIdx: number;
+
+        if (targetId) {
+            // Move to existing item
+            targetIdx = pageMarkups.findIndex(m => m.id === targetId);
+            if (targetIdx === -1) return {};
+            target = pageMarkups[targetIdx];
+        } else {
+            // Create new item
+            const defaults = state.toolDefaults.count;
+            const newProps = {
+                ...defaults,
+                ...targetProperties,
+                count: 0,
+            };
+            target = {
+                id: crypto.randomUUID(),
+                type: 'count',
+                paths: [[]],
+                properties: newProps,
+                pageId,
+            };
+            pageMarkups.push(target);
+            targetIdx = pageMarkups.length - 1;
+        }
+
+        // Append points to target
+        const newTargetPoints = [...(target.paths[0] || []), ...pointsToMove];
+        pageMarkups[targetIdx] = {
+            ...target,
+            paths: [newTargetPoints],
+            properties: calculateMarkupProperties([newTargetPoints], 'count', target.properties),
+        };
+        markupManager.markDirty(pageMarkups[targetIdx].id);
+
+        // Update or remove source
+        if (sourceIsEmpty) {
+            pageMarkups.splice(sourceIdx, 1);
+            markupManager.markDeleted(sourceId);
+            // Adjust targetIdx if it was after source
+            if (targetIdx > sourceIdx) targetIdx--;
+        } else {
+            pageMarkups[sourceIdx] = {
+                ...source,
+                paths: [newSourcePoints],
+                properties: calculateMarkupProperties([newSourcePoints], 'count', source.properties),
+            };
+            markupManager.markDirty(sourceId);
+        }
+
+        const newProject = {
+            ...state.currentProject,
+            updatedAt: new Date().toISOString(),
+            markups: {
+                ...state.currentProject.markups,
+                [pageId]: pageMarkups,
+            },
+        };
+
+        historyManager.push(state.currentProject, newProject, 'moveCountPoints');
+        persistenceManager.queueSave(newProject);
+
+        return {
+            currentProject: newProject,
+            selectedMarkupIds: [pageMarkups[targetIdx].id],
+            selectedPointIndices: {},
+            selectedShapeIndices: {},
+            recordingMarkupId: pageMarkups[targetIdx].id,
         };
     }),
 });

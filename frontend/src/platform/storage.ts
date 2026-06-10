@@ -27,6 +27,8 @@ export interface WebStorageDriver {
     readIndex(): Promise<ProjectIndexItem[]>;
     readProject(id: string): Promise<Project | null>;
     writeProject(project: Project): Promise<void>;
+    /** Best-effort synchronous save for beforeunload/pagehide. Fires and forgets. */
+    writeProjectSync?(project: Project): void;
     deleteProject(id: string): Promise<void>;
     /** Persist PDF bytes, returns the path token to store on PdfFile.path */
     saveFile(fileId: string, name: string, bytes: Uint8Array): Promise<string>;
@@ -89,6 +91,16 @@ class BooksDriver implements WebStorageDriver {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: project.name, data: project }),
         });
+    }
+
+    writeProjectSync(project: Project): void {
+        // sendBeacon is fire-and-forget, survives page unload, and sends
+        // with credentials (cookies) so the auth context is preserved.
+        const payload = JSON.stringify({ name: project.name, data: project });
+        navigator.sendBeacon(
+            `${this.base()}/${project.id}`,
+            new Blob([payload], { type: 'application/json' }),
+        );
     }
 
     async deleteProject(id: string): Promise<void> {
@@ -166,9 +178,13 @@ function idbRequest<T>(req: IDBRequest<T>): Promise<T> {
 
 class IdbDriver implements WebStorageDriver {
     private dbPromise: Promise<IDBDatabase> | null = null;
+    private settledDb: IDBDatabase | null = null;
 
     private db(): Promise<IDBDatabase> {
-        if (!this.dbPromise) this.dbPromise = openIdb();
+        if (!this.dbPromise) {
+            this.dbPromise = openIdb();
+            this.dbPromise.then(db => { this.settledDb = db; });
+        }
         return this.dbPromise;
     }
 
@@ -189,6 +205,17 @@ class IdbDriver implements WebStorageDriver {
     async writeProject(project: Project): Promise<void> {
         const db = await this.db();
         await idbRequest(db.transaction(STORE_PROJECTS, 'readwrite').objectStore(STORE_PROJECTS).put(project));
+    }
+
+    writeProjectSync(project: Project): void {
+        // IndexedDB transactions created during pagehide still commit
+        // as long as .put() is called synchronously in the same tick.
+        if (this.settledDb) {
+            try {
+                const tx = this.settledDb.transaction(STORE_PROJECTS, 'readwrite');
+                tx.objectStore(STORE_PROJECTS).put(project);
+            } catch { /* best effort */ }
+        }
     }
 
     async deleteProject(id: string): Promise<void> {

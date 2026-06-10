@@ -4,8 +4,10 @@ import { useTheme } from 'next-themes';
 import * as PIXI from 'pixi.js';
 import { type Point } from '../../types/store';
 import { useProjectStore } from '../../stores/useProjectStore';
+import { IS_TOUCH_DEVICE } from '../../platform/env';
 import { CalibrationDialog } from '../CalibrationDialog';
 import { NoteTextModal } from '../NoteTextModal';
+import { CountPointActionSheet } from '../CountPointActionSheet';
 import { ContextMenu, getMarkupContextMenuItems } from '../ContextMenu';
 import { useCanvasInit } from './useCanvasInit';
 import { useMarkupRenderer } from './useMarkupRenderer';
@@ -100,6 +102,9 @@ const CanvasMap: React.FC = () => {
     // Note Text Modal State
     const [showNoteModal, setShowNoteModal] = useState(false);
     const [pendingNoteMarkupId, setPendingNoteMarkupId] = useState<string | null>(null);
+
+    // Count Point Action Sheet State
+    const [showCountPointSheet, setShowCountPointSheet] = useState(false);
 
     const refs: AllCanvasRefs = {
         containerRef, appRef, mainContainerRef, pdfLayerRef, markupsContainerRef, labelsLayerRef,
@@ -264,6 +269,20 @@ const CanvasMap: React.FC = () => {
         }
     }, [storeState.activeTool, storeState.recordingMarkupId, storeState.toolSessionId]);
 
+    // Auto-open count point action sheet on touch devices when a count point is selected
+    useEffect(() => {
+        if (!IS_TOUCH_DEVICE) return;
+        const markupId = storeState.selectedMarkupIds[0];
+        if (!markupId) return;
+        const pointIndices = storeState.selectedPointIndices[markupId];
+        if (!pointIndices || pointIndices.length === 0) return;
+        const pageId = storeState.currentPageId || 'default';
+        const markup = storeState.currentProject?.markups[pageId]?.find(m => m.id === markupId);
+        if (markup?.type === 'count') {
+            setShowCountPointSheet(true);
+        }
+    }, [storeState.selectedMarkupIds, storeState.selectedPointIndices]);
+
 
     return (
         <div style={styles.container}>
@@ -358,6 +377,12 @@ const CanvasMap: React.FC = () => {
                     CUTOUT MODE - Draw polygon to remove area. Press Enter to finish, Esc to cancel.
                 </div>
             )}
+
+            {/* Count Point Action Sheet (touch devices) */}
+            <CountPointActionSheet
+                open={showCountPointSheet}
+                onClose={() => setShowCountPointSheet(false)}
+            />
         </div>
     );
 };

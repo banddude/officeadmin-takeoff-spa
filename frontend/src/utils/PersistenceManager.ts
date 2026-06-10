@@ -41,6 +41,8 @@ export class PersistenceManager {
 
     private onSaveComplete?: (projectId: string) => void;
 
+    private unloadHandlerBound = false;
+
     private constructor() {
         // Initialize as part of boot
     }
@@ -79,6 +81,51 @@ export class PersistenceManager {
         } catch (error) {
             console.error('[Persistence] Initialization failed:', error);
         }
+
+        this.ensureUnloadGuard();
+    }
+
+    /**
+     * Flush pending saves when the page is about to unload (Vercel redeploy,
+     * iOS backgrounding, browser refresh, etc.). Without this, debounced
+     * saves sitting in JavaScript memory are silently lost.
+     */
+    private ensureUnloadGuard(): void {
+        if (this.unloadHandlerBound || typeof window === 'undefined') return;
+        this.unloadHandlerBound = true;
+
+        const flush = () => {
+            if (this.debounceTimer) {
+                clearTimeout(this.debounceTimer);
+                this.debounceTimer = null;
+            }
+            if (this.pendingSaves.size === 0) return;
+            // Synchronous XHR is the only reliable way to send data
+            // during beforeunload on modern browsers.
+            const storage = getWebStorage();
+            for (const project of this.pendingSaves.values()) {
+                try {
+                    storage.writeProjectSync?.(project);
+                } catch {
+                    // Best effort; async flush via visibilitychange covers most cases
+                }
+            }
+        };
+
+        // Desktop Tauri: beforeunload is reliable.
+        window.addEventListener('beforeunload', flush);
+
+        // iOS Safari often skips beforeunload and fires pagehide instead.
+        window.addEventListener('pagehide', flush);
+
+        // visibilitychange catches iOS tab backgrounding where the page
+        // may be killed without firing beforeunload. Use the async path
+        // since we still have a tick of execution time.
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden' && this.pendingSaves.size > 0) {
+                this.flush().catch(() => {});
+            }
+        });
     }
 
     /**

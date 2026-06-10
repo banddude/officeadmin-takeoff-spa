@@ -24,7 +24,8 @@ export function useEstimateData(): EstimateItem[] {
                 m.type !== 'note' &&
                 m.type !== 'draw' &&
                 m.type !== 'highlight'
-            );
+            )
+            .filter(m => m.paths.length > 0 && m.paths.some(p => p.length > 0));
 
         return allMarkups.map(markup => {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
