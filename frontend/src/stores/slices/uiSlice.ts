@@ -2,6 +2,7 @@
 import { type StateCreator } from 'zustand';
 import { type ProjectState, type ToolDefaults, type ToolType, type PageScale, type Markup } from '../../types/store';
 import type { SearchHitQuad } from '../../types/search';
+import { isSmallScreen } from '../../platform/env';
 
 // Helper: Get defaults based on system
 const defaultColors = {
@@ -129,7 +130,8 @@ export const createUiSlice: StateCreator<
     activeTool: 'select',
     lastActiveTool: 'select',
     sidebarView: 'tools',
-    sidebarCollapsed: false,
+    // Phones start with the side panel collapsed so the plan gets the screen
+    sidebarCollapsed: isSmallScreen(),
     bottomPanelOpen: true,
     showWelcomeModal: false,
     showNewProjectWizard: false,

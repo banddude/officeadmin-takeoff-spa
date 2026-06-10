@@ -114,7 +114,7 @@ export const Toolbar: React.FC = () => {
 
     return (
         <TooltipProvider>
-            <div className="flex items-center h-12 px-4 gap-2 bg-background border-b border-border">
+            <div className="flex items-center h-12 px-2 sm:px-4 gap-2 bg-background border-b border-border overflow-x-auto overflow-y-hidden [&>*]:shrink-0 [scrollbar-width:none]">
                 {/* Scale Selector - Top Left */}
                 <ScaleSelector />
 

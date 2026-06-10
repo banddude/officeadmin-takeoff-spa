@@ -17,6 +17,11 @@ export const IS_TOUCH_DEVICE =
     typeof window !== 'undefined' &&
     (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
 
+/** Phone-sized viewport (e.g. iPhone portrait). Evaluated at call time. */
+export function isSmallScreen(): boolean {
+    return typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches;
+}
+
 const BOOKS_PROJECT_KEY = 'protakeoff.booksProjectId';
 
 /**

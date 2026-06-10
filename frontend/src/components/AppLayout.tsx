@@ -27,6 +27,7 @@ import {
     AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
 import { Ruler } from 'lucide-react';
+import { isSmallScreen, isBooksIntegrated } from '../platform/env';
 
 export const AppLayout: React.FC = () => {
     const currentProject = useProjectStore(useCallback(state => state.currentProject, []));
@@ -98,7 +99,8 @@ export const AppLayout: React.FC = () => {
 
     // Resizing State for Bottom Panel
     const [markupHeight, setMarkupHeight] = React.useState(250);
-    const [isMarkupCollapsed, setIsMarkupCollapsed] = React.useState(false);
+    // Phones start with the markup list collapsed so the plan fills the screen
+    const [isMarkupCollapsed, setIsMarkupCollapsed] = React.useState(() => isSmallScreen());
     const [isResizingMarkup, setIsResizingMarkup] = React.useState(false);
     const minMarkupHeight = 100;
     const collapsedHeight = 44; // Height of toolbar only
@@ -108,6 +110,39 @@ export const AppLayout: React.FC = () => {
             await persistenceManager.init();
         };
         initStorage();
+    }, []);
+
+    // Books-integrated boot: skip the welcome modal and go straight into a
+    // workspace. ?workspace=<id> opens that takeoff, ?new=1 starts a fresh
+    // one, otherwise the most recently updated workspace (or a fresh one).
+    const booksBootRan = React.useRef(false);
+    React.useEffect(() => {
+        if (!isBooksIntegrated() || booksBootRan.current) return;
+        booksBootRan.current = true;
+
+        const boot = async () => {
+            const store = useProjectStore.getState();
+            const params = new URLSearchParams(window.location.search);
+            const workspaceId = params.get('workspace');
+
+            if (workspaceId) {
+                store.loadProject(workspaceId);
+                return;
+            }
+            if (params.get('new') === '1') {
+                const name = params.get('name')?.trim()
+                    || `Takeoff ${new Date().toLocaleDateString()}`;
+                store.createProject(name);
+                return;
+            }
+            const index = await persistenceManager.loadAll();
+            if (index.length > 0) {
+                store.loadProject(index[0].id);
+            } else {
+                store.createProject(params.get('name')?.trim() || 'Takeoff');
+            }
+        };
+        boot();
     }, []);
 
     React.useEffect(() => {
@@ -144,7 +179,9 @@ export const AppLayout: React.FC = () => {
     return (
         <div className="relative w-screen h-screen bg-muted/20 overflow-hidden text-foreground">
             <NewProjectModal />
-            {(currentProject === null || showWelcomeModal) && <WelcomeModal />}
+            {/* Books mode boots straight into a workspace; the Takeoff tab in
+                Books is the project picker, so no welcome modal there. */}
+            {!isBooksIntegrated() && (currentProject === null || showWelcomeModal) && <WelcomeModal />}
             <AboutModal open={showAboutModal} onOpenChange={setShowAboutModal} />
             <HotkeysManager /> {/* Global Hotkeys Listener */}
             <HelpGuideModal open={showHelpGuide} onOpenChange={setShowHelpGuide} />

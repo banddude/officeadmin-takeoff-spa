@@ -177,8 +177,8 @@ export const Sidebar: React.FC = () => {
                 {/* Panel: Content */}
                 {sidebarView && !sidebarCollapsed && (
                     <div
-                        className="h-full flex flex-col bg-background/50 backdrop-blur-sm overflow-hidden animate-in slide-in-from-left-5 duration-200 relative"
-                        style={{ width: sidebarWidth }}
+                        className="h-full flex flex-col bg-background/95 backdrop-blur-sm overflow-hidden animate-in slide-in-from-left-5 duration-200 relative"
+                        style={{ width: sidebarWidth, maxWidth: 'calc(100vw - 3.5rem)' }}
                     >
                         {/* Resize Handle */}
                         <div
