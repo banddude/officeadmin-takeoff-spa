@@ -24,7 +24,7 @@ export const ColorPicker: React.FC<ColorPickerProps> = ({ value, onChange }) => 
                     <button
                         key={c}
                         className={cn(
-                            "h-6 w-6 rounded-md border transition-transform hover:scale-110",
+                            "h-8 w-8 rounded-md border transition-transform hover:scale-110",
                             value === c ? "ring-2 ring-primary ring-offset-2 ring-offset-background border-transparent" : "border-muted"
                         )}
                         style={{ backgroundColor: c }}

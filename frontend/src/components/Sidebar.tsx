@@ -6,6 +6,7 @@ import {
     LayoutGrid,
 } from 'lucide-react';
 import { useProjectStore } from '../stores/useProjectStore';
+import { isSmallScreen } from '../platform/env';
 import { AddPagesModal } from './AddPagesModal';
 import { PropertiesPanel } from './PropertiesPanel';
 import { TemplateSidebar } from './TemplateSidebar';
@@ -93,14 +94,17 @@ export const Sidebar: React.FC = () => {
         useProjectStore.getState().refreshProjects();
     }, []);
 
-    // Auto-open properties on selection
+    // Auto-open properties on selection — desktop only.
+    // On mobile, the bottom sheet is triggered explicitly via the edit button in MobileTakeoffBar.
     React.useEffect(() => {
+        if (isSmallScreen()) return;
         if (selectedMarkupIds.length > 0) {
             setSidebarView('properties');
         }
     }, [selectedMarkupIds, setSidebarView]);
 
     React.useEffect(() => {
+        if (isSmallScreen()) return;
         if (activeTool !== 'select') {
             setSidebarView('properties');
         }
@@ -175,7 +179,8 @@ export const Sidebar: React.FC = () => {
                 />
 
                 {/* Panel: Content */}
-                {sidebarView && !sidebarCollapsed && (
+                {/* On mobile, the properties view is handled by MobilePropertiesSheet; suppress the left panel for it */}
+                {sidebarView && !sidebarCollapsed && !(isSmallScreen() && sidebarView === 'properties') && (
                     <div
                         className="h-full flex flex-col bg-background/95 backdrop-blur-sm overflow-hidden animate-in slide-in-from-left-5 duration-200 relative"
                         style={{ width: sidebarWidth, maxWidth: 'calc(100vw - 3.5rem)' }}

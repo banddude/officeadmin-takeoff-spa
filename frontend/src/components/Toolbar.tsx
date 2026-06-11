@@ -32,6 +32,7 @@ import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
+import { isSmallScreen } from '../platform/env';
 
 const tools: { id: ToolType; icon: React.ElementType; label: string }[] = [
     { id: 'select', icon: MousePointer, label: 'Select' },
@@ -114,6 +115,7 @@ export const Toolbar: React.FC = () => {
 
     return (
         <TooltipProvider>
+            <div className="relative">
             <div className="flex items-center h-12 px-2 sm:px-4 gap-2 bg-background border-b border-border overflow-x-auto overflow-y-hidden [&>*]:shrink-0 [scrollbar-width:none]">
                 {/* Scale Selector - Top Left */}
                 <ScaleSelector />
@@ -183,7 +185,8 @@ export const Toolbar: React.FC = () => {
                     </Tooltip>
                 </div>
 
-                {currentProject && (
+                {/* Project name — hidden on mobile to save toolbar space */}
+                {currentProject && !isSmallScreen() && (
                     <div className="ml-2 flex min-w-[180px] max-w-[360px] flex-1 items-center gap-1">
                         {isRenamingProject ? (
                             <form
@@ -253,31 +256,33 @@ export const Toolbar: React.FC = () => {
                     </div>
                 )}
 
-                <Separator orientation="vertical" className="h-6 mx-2" />
-
-                {/* Tool selection */}
-                <div className="flex items-center gap-1">
-                    {tools.map((tool) => (
-                        <Tooltip key={tool.id}>
-                            <TooltipTrigger asChild>
-                                <Button
-                                    variant={activeTool === tool.id ? "default" : "ghost"}
-                                    size="icon"
-                                    onClick={() => setActiveTool(tool.id)}
-                                    className={cn(
-                                        "h-8 w-8",
-                                        activeTool === tool.id && "bg-primary text-primary-foreground"
-                                    )}
-                                >
-                                    <tool.icon size={18} />
-                                </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>{tool.label}</TooltipContent>
-                        </Tooltip>
-                    ))}
-                </div>
-
-                <Separator orientation="vertical" className="h-6" />
+                {/* Tool selection — hidden on mobile (use sidebar ToolsGrid instead) */}
+                {!isSmallScreen() && (
+                    <>
+                        <Separator orientation="vertical" className="h-6 mx-2" />
+                        <div className="flex items-center gap-1">
+                            {tools.map((tool) => (
+                                <Tooltip key={tool.id}>
+                                    <TooltipTrigger asChild>
+                                        <Button
+                                            variant={activeTool === tool.id ? "default" : "ghost"}
+                                            size="icon"
+                                            onClick={() => setActiveTool(tool.id)}
+                                            className={cn(
+                                                "h-8 w-8",
+                                                activeTool === tool.id && "bg-primary text-primary-foreground"
+                                            )}
+                                        >
+                                            <tool.icon size={18} />
+                                        </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>{tool.label}</TooltipContent>
+                                </Tooltip>
+                            ))}
+                        </div>
+                        <Separator orientation="vertical" className="h-6" />
+                    </>
+                )}
 
                 {/* Search */}
                 {showSearch ? (
@@ -301,6 +306,11 @@ export const Toolbar: React.FC = () => {
 
                 {/* Export Dialog */}
                 <ExportDialog open={showExportModal} onOpenChange={setShowExportModal} />
+            </div>
+            {/* Mobile scroll affordance — fades right edge to hint scrollability */}
+            {isSmallScreen() && (
+                <div className="pointer-events-none absolute right-0 top-0 h-full w-8 bg-gradient-to-l from-background to-transparent" />
+            )}
             </div>
         </TooltipProvider>
     );

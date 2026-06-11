@@ -29,10 +29,13 @@ import {
 import { Ruler } from 'lucide-react';
 import { isSmallScreen, isBooksIntegrated, IS_TOUCH_DEVICE } from '../platform/env';
 import { MobileTakeoffBar } from './MobileTakeoffBar';
+import { MobilePropertiesSheet } from './MobilePropertiesSheet';
+import { MobileToolStrip } from './MobileToolStrip';
 
 export const AppLayout: React.FC = () => {
     const currentProject = useProjectStore(useCallback(state => state.currentProject, []));
     const sidebarView = useProjectStore(useCallback(state => state.sidebarView, []));
+    const activeTool = useProjectStore(useCallback(state => state.activeTool, []));
     const showWelcomeModal = useProjectStore(useCallback(state => state.showWelcomeModal, []));
     const isLoadingProject = useProjectStore(useCallback(state => state.isLoadingProject, []));
     const isUploadingPdfs = useProjectStore(useCallback(state => state.isUploadingPdfs, []));
@@ -112,6 +115,16 @@ export const AppLayout: React.FC = () => {
         };
         initStorage();
     }, []);
+
+    // Correct sidebar collapsed state after first paint in case the iframe
+    // viewport was narrow during module load (embedded Books iframe).
+    React.useEffect(() => {
+        const store = useProjectStore.getState();
+        const shouldBeCollapsed = isSmallScreen();
+        if (store.sidebarCollapsed !== shouldBeCollapsed) {
+            useProjectStore.setState({ sidebarCollapsed: shouldBeCollapsed });
+        }
+    }, []); // run once after mount
 
     // Books-integrated boot: skip the welcome modal and go straight into a
     // workspace. ?workspace=<id> opens that takeoff, ?new=1 starts a fresh
@@ -252,10 +265,17 @@ export const AppLayout: React.FC = () => {
 
                     {/* Middle Spacer (Allows clicks to pass through to Canvas) */}
                     <div className="flex-1 relative min-h-0">
-                        {/* Touch-first counting controls (undo, item switcher, new item) */}
+                        {/* Touch-first counting controls — only shown during count or select tool */}
                         {(IS_TOUCH_DEVICE || isSmallScreen()) &&
-                            sidebarView !== 'estimates' && sidebarView !== 'templates' && (
+                            sidebarView !== 'estimates' && sidebarView !== 'templates' &&
+                            (activeTool === 'count' || activeTool === 'select') && (
                                 <MobileTakeoffBar />
+                            )}
+                        {/* Minimal tool strip for non-count tools on mobile */}
+                        {(IS_TOUCH_DEVICE || isSmallScreen()) &&
+                            sidebarView !== 'estimates' && sidebarView !== 'templates' &&
+                            activeTool !== 'count' && activeTool !== 'select' && (
+                                <MobileToolStrip />
                             )}
                         {/* If specific views are active, cover the canvas opacity */}
                         {sidebarView === 'estimates' && (
@@ -293,6 +313,9 @@ export const AppLayout: React.FC = () => {
                     )}
                 </div>
             </div>
+
+            {/* Mobile properties bottom sheet — rendered above all overlays, desktop no-op */}
+            <MobilePropertiesSheet />
         </div>
     );
 };

@@ -22,6 +22,20 @@ export function isSmallScreen(): boolean {
     return typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches;
 }
 
+import { useState, useEffect } from 'react';
+
+/** React hook — true when viewport width <= 768 px. Re-evaluates on resize / rotation. */
+export function useIsSmallScreen(): boolean {
+    const [small, setSmall] = useState(() => isSmallScreen());
+    useEffect(() => {
+        const mq = window.matchMedia('(max-width: 768px)');
+        const handler = (e: MediaQueryListEvent) => setSmall(e.matches);
+        mq.addEventListener('change', handler);
+        return () => mq.removeEventListener('change', handler);
+    }, []);
+    return small;
+}
+
 const BOOKS_PROJECT_KEY = 'protakeoff.booksProjectId';
 
 /**

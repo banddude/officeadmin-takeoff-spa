@@ -12,6 +12,7 @@
 import React, { useMemo } from 'react';
 import { Undo2, Redo2, Plus, ChevronDown, SlidersHorizontal, Hash } from 'lucide-react';
 import { useProjectStore } from '../stores/useProjectStore';
+import { isSmallScreen } from '../platform/env';
 import { isCountMarkup, type Markup } from '../types/store';
 import { Button } from './ui/button';
 import {
@@ -86,18 +87,19 @@ export const MobileTakeoffBar: React.FC = () => {
     const handleEditItem = () => {
         if (activeItem) setSelectedMarkupIds([activeItem.id]);
         setSidebarView('properties');
-        if (sidebarCollapsed) toggleSidebar();
+        // On mobile the bottom sheet handles this; only open the desktop sidebar when not on a small screen
+        if (sidebarCollapsed && !isSmallScreen()) toggleSidebar();
     };
 
     const chipColor = (activeItem?.properties as { color?: string } | undefined)?.color;
     const chipName = (activeItem?.properties as { name?: string } | undefined)?.name;
 
     return (
-        <div className="pointer-events-auto absolute left-1/2 top-2 z-30 flex max-w-[calc(100vw-0.75rem)] -translate-x-1/2 items-center gap-0.5 rounded-full border border-border bg-background/95 px-1.5 py-1 shadow-lg backdrop-blur">
-            <Button variant="ghost" size="icon" className="size-9 rounded-full" onClick={undo} aria-label="Undo">
+        <div className="pointer-events-auto absolute left-1/2 top-2 z-30 flex max-w-[calc(100vw-0.75rem)] -translate-x-1/2 items-center gap-0.5 rounded-full border border-border bg-background/95 px-1.5 py-1.5 shadow-lg backdrop-blur">
+            <Button variant="ghost" size="icon" className="size-11 rounded-full" onClick={undo} aria-label="Undo">
                 <Undo2 className="size-4" />
             </Button>
-            <Button variant="ghost" size="icon" className="size-9 rounded-full" onClick={redo} aria-label="Redo">
+            <Button variant="ghost" size="icon" className="size-11 rounded-full" onClick={redo} aria-label="Redo">
                 <Redo2 className="size-4" />
             </Button>
 
@@ -107,7 +109,7 @@ export const MobileTakeoffBar: React.FC = () => {
                 <DropdownMenuTrigger asChild>
                     <button
                         type="button"
-                        className="flex h-9 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-sm hover:bg-accent"
+                        className="flex h-11 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-sm hover:bg-accent"
                     >
                         {activeItem ? (
                             <>
@@ -168,14 +170,14 @@ export const MobileTakeoffBar: React.FC = () => {
             <Button
                 variant="ghost"
                 size="icon"
-                className="size-9 rounded-full"
+                className="size-11 rounded-full"
                 onClick={handleEditItem}
                 aria-label="Edit item properties"
             >
                 <SlidersHorizontal className="size-4" />
             </Button>
 
-            <Button size="sm" className="h-9 gap-1 rounded-full px-3" onClick={handleNewItem}>
+            <Button size="sm" className="h-11 gap-1 rounded-full px-3" onClick={handleNewItem}>
                 <Plus className="size-4" />
                 New
             </Button>
