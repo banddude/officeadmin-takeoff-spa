@@ -61,8 +61,10 @@ export class PersistenceManager {
         if (this.isInitialized) return;
 
         if (!IS_TAURI) {
-            // Web: storage drivers initialize lazily; nothing to set up.
+            // Web: storage drivers initialize lazily; nothing else to set up.
             this.isInitialized = true;
+            // Unload guard must still run on web (iOS pagehide/visibilitychange). (P0-3 fix)
+            this.ensureUnloadGuard();
             return;
         }
 

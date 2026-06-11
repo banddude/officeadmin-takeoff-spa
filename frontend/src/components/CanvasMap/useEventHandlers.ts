@@ -210,10 +210,14 @@ export const useEventHandlers = ({
                 pointerType: 'mouse' as const,
                 isPrimary: true,
             };
-            app.canvas.dispatchEvent(new PointerEvent('pointerdown', { ...base, buttons: 1 }));
-            app.canvas.dispatchEvent(new PointerEvent('pointerup', { ...base, buttons: 0 }));
             if (double) {
+                // For a double-tap dispatch ONLY dblclick. Sending pointerdown first
+                // would cause the count tool to place an extra point before the
+                // dblclick fires and finishes the drawing (P1/P0-8 fix).
                 app.canvas.dispatchEvent(new MouseEvent('dblclick', base));
+            } else {
+                app.canvas.dispatchEvent(new PointerEvent('pointerdown', { ...base, buttons: 1 }));
+                app.canvas.dispatchEvent(new PointerEvent('pointerup', { ...base, buttons: 0 }));
             }
         };
 
@@ -286,8 +290,12 @@ export const useEventHandlers = ({
             }
             if (touchPoints.size > 0) return;
 
+            // All fingers lifted — reset multitouch flag so the NEXT single tap
+            // is not suppressed (P0-4 fix: hadMultiTouch was never cleared here).
+            hadMultiTouch = false;
+
             const now = performance.now();
-            if (tapCandidate && !hadMultiTouch && now - tapCandidate.t < 400) {
+            if (tapCandidate && now - tapCandidate.t < 400) {
                 const isDoubleTap = now - lastTap.t < 350 &&
                     Math.hypot(tapCandidate.x - lastTap.x, tapCandidate.y - lastTap.y) < 40;
                 dispatchSyntheticClick(tapCandidate.x, tapCandidate.y, isDoubleTap);
@@ -742,6 +750,11 @@ export const useEventHandlers = ({
                     const freshStore = useProjectStore.getState();
                     const m = freshStore.currentProject?.markups[pageId]?.find(x => x.id === markupId);
                     if (m) {
+                        // Open a count-session batch on the very first tap so all
+                        // subsequent taps are collapsed into one undo step (P1 batch fix).
+                        // startCountBatch is idempotent: if a batch is already open it
+                        // does nothing, preserving the original pre-session snapshot.
+                        freshStore.startCountBatch();
                         const existingPaths = m.paths.length > 0 ? m.paths : [[]];
                         const updatedPaths = [[...existingPaths[0], clickPos], ...existingPaths.slice(1)];
                         freshStore.updateMarkup(markupId, { paths: updatedPaths, properties: calculateMarkupProperties(updatedPaths, tool, m.properties) });

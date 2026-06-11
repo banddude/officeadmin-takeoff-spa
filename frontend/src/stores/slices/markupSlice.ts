@@ -5,9 +5,11 @@ import { markupManager } from '../../utils/MarkupManager';
 import { persistenceManager } from '../../utils/PersistenceManager';
 import { calculateMarkupProperties } from '../../utils/measurement';
 import { pointInPolygon } from '../../utils/geometry';
-import { getHistoryManager } from '../../utils/HistoryManager';
+import { HistoryManager } from '../../utils/HistoryManager';
 
-const historyManager = getHistoryManager<Project>(100);
+// markupSlice owns its own history stack so it never interleaves with
+// projectSlice's project-level undo entries (P0-1 fix).
+const historyManager = new HistoryManager<Project>(100);
 
 const COLOR_PALETTE = [
     '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16',
@@ -49,6 +51,10 @@ export interface MarkupSlice {
     setRecordingMarkupId: (id: string | null) => void;
     moveCountPoints: (sourceId: string, pointIndices: number[], targetId: string | null, targetProperties?: Record<string, unknown>) => void;
     renameGroup: (oldGroup: string, newGroup: string) => void;
+    // Batch helpers for count sessions: call startCountBatch before the first tap,
+    // endCountBatch after the session ends, so the whole burst is one undo step (P1 fix).
+    startCountBatch: () => void;
+    endCountBatch: () => void;
 }
 
 export const createMarkupSlice: StateCreator<
@@ -199,7 +205,10 @@ export const createMarkupSlice: StateCreator<
         };
 
         markupManager.markDirty(id);
-        historyManager.push(state.currentProject, newProject, 'updateMarkup');
+        // Skip individual history entry while a batch is open; endCountBatch records the whole burst.
+        if (!historyManager.isBatchOpen) {
+            historyManager.push(state.currentProject, newProject, 'updateMarkup');
+        }
         persistenceManager.queueSave(newProject);
 
         return { currentProject: newProject };
@@ -598,16 +607,20 @@ export const createMarkupSlice: StateCreator<
         const source = pageMarkups[sourceIdx];
         if (source.type !== 'count') return {};
 
-        // Extract the points to move
-        const pointsToMove = pointIndices
-            .sort((a, b) => b - a) // sort descending so splice indices stay valid
-            .map(i => source.paths[0]?.[i])
-            .filter(Boolean);
+        // Validate and deduplicate indices up front (P0-2 fix).
+        const maxIdx = (source.paths[0]?.length ?? 0) - 1;
+        const validIndices = [...new Set(pointIndices)].filter(i => i >= 0 && i <= maxIdx);
+        if (validIndices.length === 0) return {};
 
-        if (pointsToMove.length === 0) return {};
+        // Extract points in ascending index order so their visual order is preserved
+        // when appended to the target (P0-2 fix: descending sort was reversing them).
+        const pointsToMove = validIndices
+            .sort((a, b) => a - b)
+            .map(i => source.paths[0][i]);
 
-        // Remove points from source
-        const newSourcePoints = source.paths[0].filter((_, i) => !pointIndices.includes(i));
+        // Remove points from source using the validated set (P0-2 fix: use validIndices).
+        const validSet = new Set(validIndices);
+        const newSourcePoints = source.paths[0].filter((_, i) => !validSet.has(i));
         const sourceIsEmpty = newSourcePoints.length === 0;
 
         let target: Markup;
@@ -682,13 +695,25 @@ export const createMarkupSlice: StateCreator<
         };
     }),
 
+    // Batch helpers — expose the internal historyManager batch API so the count
+    // tool can group all taps in one session into a single undo step (P1 fix).
+    startCountBatch: () => {
+        const { currentProject } = _get();
+        if (currentProject) historyManager.startBatch(currentProject);
+    },
+
+    endCountBatch: () => {
+        const { currentProject } = _get();
+        if (currentProject) historyManager.endBatch(currentProject, 'countBatch');
+    },
+
     // Rename a group across every markup on the current page that carries it.
     // Bulk operation so the user can retag "Lighting" -> "Lighting - Level 2"
     // from the table without touching each item.
     renameGroup: (oldGroup, newGroup) => set((state) => {
         if (!state.currentProject) return {};
         const trimmed = newGroup.trim();
-        if (!trimmed || trimmed === oldGroup) return {};
+        if (trimmed === oldGroup) return {};
 
         const pageId = state.currentPageId || 'default';
         const pageMarkups = state.currentProject.markups[pageId] || [];

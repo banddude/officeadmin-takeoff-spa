@@ -165,7 +165,9 @@ export const calculatePolygonCentroid = (points: Point[]): Point => {
  */
 export const calculateMarkupProperties = (paths: Point[][], tool: ToolType, defaults: any = {}): Markup['properties'] => {
     if (tool === 'count') {
-        const count = paths.reduce((sum, path) => sum + path.length, 0);
+        // count items store all markers in paths[0] only; summing all paths
+        // over-counts if malformed data contains extra paths (P1 fix).
+        const count = paths[0]?.length ?? 0;
         return { ...defaults, count } as any;
     }
 

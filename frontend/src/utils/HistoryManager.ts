@@ -21,6 +21,7 @@ export interface HistoryEntry {
 }
 
 export class HistoryManager<T extends object> {
+    /** @deprecated Use `new HistoryManager()` for slice-local instances */
     private static instance: HistoryManager<any> | null = null;
 
     /** Undo stack */
@@ -35,7 +36,7 @@ export class HistoryManager<T extends object> {
     /** Flag to prevent recording during undo/redo */
     private isUndoingOrRedoing: boolean = false;
 
-    private constructor(maxHistory: number = 100) {
+    constructor(maxHistory: number = 100) {
         this.maxHistory = maxHistory;
     }
 
@@ -204,7 +205,15 @@ export class HistoryManager<T extends object> {
      */
     private batchBeforeState: T | null = null;
 
+    /** True while a batch is open — callers can suppress per-step pushes. */
+    get isBatchOpen(): boolean {
+        return this.batchBeforeState !== null;
+    }
+
     startBatch(currentState: T): void {
+        // Idempotent: ignore if a batch is already open so the pre-session
+        // snapshot is not overwritten by subsequent taps (P1 batch fix).
+        if (this.batchBeforeState !== null) return;
         this.batchBeforeState = structuredClone(currentState);
     }
 

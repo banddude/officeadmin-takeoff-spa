@@ -541,7 +541,14 @@ export const createProjectSlice: StateCreator<
         if (!currentProject) return;
         const previous = historyManager.undo(currentProject);
         if (previous) {
-            set({ currentProject: previous });
+            // Clear stale selection so canvas highlight rings don't persist on
+            // now-deleted or moved markups after undo (P1 fix).
+            set({
+                currentProject: previous,
+                selectedMarkupIds: [],
+                selectedPointIndices: {},
+                selectedShapeIndices: {},
+            });
             persistenceManager.queueSave(previous);
         }
     },
@@ -551,7 +558,13 @@ export const createProjectSlice: StateCreator<
         if (!currentProject) return;
         const next = historyManager.redo(currentProject);
         if (next) {
-            set({ currentProject: next });
+            // Clear stale selection after redo for the same reason (P1 fix).
+            set({
+                currentProject: next,
+                selectedMarkupIds: [],
+                selectedPointIndices: {},
+                selectedShapeIndices: {},
+            });
             persistenceManager.queueSave(next);
         }
     }

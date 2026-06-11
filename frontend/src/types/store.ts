@@ -288,6 +288,9 @@ export interface ProjectState {
     // History Actions
     undo: () => void;
     redo: () => void;
+    // Count-session batch: groups all taps in one session into a single undo step.
+    startCountBatch: () => void;
+    endCountBatch: () => void;
 
     // Clipboard Actions
     copySelection: () => void;

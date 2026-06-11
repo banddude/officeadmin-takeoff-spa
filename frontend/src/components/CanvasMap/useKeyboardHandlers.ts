@@ -81,6 +81,11 @@ export const useKeyboardHandlers = ({
                     finishCurrentDrawing();
                 }
 
+                // End the count session batch so this burst becomes one undo step (P1 fix).
+                if (store.activeTool === 'count') {
+                    store.endCountBatch();
+                }
+
                 // Grab the current item's group to carry over to the next item
                 const currentTool = store.activeTool;
                 const pageId = store.currentPageId || 'default';

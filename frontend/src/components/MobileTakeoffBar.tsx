@@ -62,6 +62,9 @@ export const MobileTakeoffBar: React.FC = () => {
 
     const handleNewItem = () => {
         const store = useProjectStore.getState();
+        // End the current count session batch before starting a new item (P1 fix).
+        store.endCountBatch();
+
         // Carry the group from whatever was active so F1 -> F2 stays in Lighting
         const carryGroup = (activeItem?.properties as { group?: string } | undefined)?.group || '';
         updateToolDefault('count', { name: '', group: carryGroup });

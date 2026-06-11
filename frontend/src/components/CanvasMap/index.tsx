@@ -261,7 +261,9 @@ const CanvasMap: React.FC = () => {
         if (storeState.recordingMarkupId) {
             activeMarkupIdRef.current = storeState.recordingMarkupId;
         } else {
-            // Otherwise, when tool changes, we start fresh
+            // Otherwise, when tool changes, we start fresh.
+            // End any open count batch so the burst is recorded as one undo step (P1 fix).
+            useProjectStore.getState().endCountBatch();
             activeMarkupIdRef.current = null;
             currentPointsRef.current = [];
             isDrawingRef.current = false;
@@ -269,13 +271,17 @@ const CanvasMap: React.FC = () => {
         }
     }, [storeState.activeTool, storeState.recordingMarkupId, storeState.toolSessionId]);
 
-    // Auto-open count point action sheet on touch devices when a count point is selected
+    // Auto-open count point action sheet on touch devices when a count point is selected.
+    // Only open for an explicit single-point tap: exactly one markup selected and exactly
+    // one point index within it. Box selections and undo restore multiple indices and must
+    // NOT trigger the sheet (P0-5 fix).
     useEffect(() => {
         if (!IS_TOUCH_DEVICE) return;
-        const markupId = storeState.selectedMarkupIds[0];
-        if (!markupId) return;
+        const ids = storeState.selectedMarkupIds;
+        if (ids.length !== 1) return;          // must be a single markup
+        const markupId = ids[0];
         const pointIndices = storeState.selectedPointIndices[markupId];
-        if (!pointIndices || pointIndices.length === 0) return;
+        if (!pointIndices || pointIndices.length !== 1) return;  // must be exactly one point
         const pageId = storeState.currentPageId || 'default';
         const markup = storeState.currentProject?.markups[pageId]?.find(m => m.id === markupId);
         if (markup?.type === 'count') {
