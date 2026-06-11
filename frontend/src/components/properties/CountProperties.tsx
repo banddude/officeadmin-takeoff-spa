@@ -2,9 +2,10 @@ import React from 'react';
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { ColorPicker } from './ColorPicker';
 import { FormulaEditor } from './FormulaEditor';
-import type { ItemVariable, ShapeType } from '../../stores/useProjectStore';
+import type { ItemVariable, ShapeType, AlternateInfo } from '../../stores/useProjectStore';
 
 interface CountPropertiesProps {
     getValue: (key: string, fallback?: unknown) => unknown;
@@ -108,6 +109,63 @@ export const CountProperties: React.FC<CountPropertiesProps> = ({
                         </Button>
                     ))}
                 </div>
+            </div>
+
+            {/* Alternate toggle */}
+            <div className="space-y-3 pt-2 border-t border-border">
+                <div className="flex items-center justify-between">
+                    <Label className="text-sm font-medium">Mark as Alternate</Label>
+                    <Switch
+                        checked={!!(getValue('alternate', null) as AlternateInfo | null)?.isAlternate}
+                        onCheckedChange={(checked) => {
+                            if (checked) {
+                                updateValue('alternate', {
+                                    isAlternate: true,
+                                    name: (getValue('alternate', null) as AlternateInfo | null)?.name || '',
+                                    type: (getValue('alternate', null) as AlternateInfo | null)?.type || 'add',
+                                } satisfies AlternateInfo);
+                            } else {
+                                updateValue('alternate', undefined);
+                            }
+                        }}
+                    />
+                </div>
+
+                {!!(getValue('alternate', null) as AlternateInfo | null)?.isAlternate && (
+                    <div className="space-y-3 pl-2 border-l-2 border-primary/30">
+                        <div className="space-y-1.5">
+                            <Label className="text-xs text-muted-foreground">Alternate Name</Label>
+                            <Input
+                                value={(getValue('alternate', null) as AlternateInfo | null)?.name || ''}
+                                onChange={(e) => {
+                                    const cur = (getValue('alternate', null) as AlternateInfo | null) ?? { isAlternate: true as const, name: '', type: 'add' as const };
+                                    updateValue('alternate', { ...cur, name: e.target.value });
+                                }}
+                                className="h-7 text-sm"
+                                placeholder="e.g. Alt 01 — VAV hookup"
+                            />
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label className="text-xs text-muted-foreground">Type</Label>
+                            <div className="flex gap-2">
+                                {(['add', 'deduct'] as const).map((t) => (
+                                    <Button
+                                        key={t}
+                                        size="sm"
+                                        variant={(getValue('alternate', null) as AlternateInfo | null)?.type === t ? 'default' : 'outline'}
+                                        className="h-7 text-xs flex-1"
+                                        onClick={() => {
+                                            const cur = (getValue('alternate', null) as AlternateInfo | null) ?? { isAlternate: true as const, name: '', type: 'add' as const };
+                                            updateValue('alternate', { ...cur, type: t });
+                                        }}
+                                    >
+                                        {t === 'add' ? 'Add' : 'Deduct'}
+                                    </Button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
 
             {/* Formula Editor */}

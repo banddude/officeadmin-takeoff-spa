@@ -72,6 +72,26 @@ export interface ItemTemplate {
     properties: Partial<MeasurementProperties>;
 }
 
+// ---------------------------------------------------------------------------
+// Alternates — first-class field on count items
+// ---------------------------------------------------------------------------
+
+/**
+ * When present on a CountProperties, marks the item as belonging to a named
+ * alternate scope rather than the base bid. All items sharing the same `name`
+ * roll up together in the estimate alternate summary.
+ *
+ * Backward-compatible: the `alternate` field is optional. Count items that
+ * lack it are treated as base-bid items with no change to existing behavior.
+ */
+export interface AlternateInfo {
+    isAlternate: true;
+    /** Canonical label, e.g. "Alt 01 — Deduct reuse existing locations" */
+    name: string;
+    /** "add" = positive scope; "deduct" = negative scope (shown as deduct in estimate) */
+    type: 'deduct' | 'add';
+}
+
 export interface CountProperties extends BaseProperties {
     name: string;
     count: number;
@@ -79,6 +99,14 @@ export interface CountProperties extends BaseProperties {
     group: string;
     unitCost?: number;
     unit: string;
+    /** QB FullyQualifiedName for quote export line-item linkage (optional). */
+    qbItemName?: string | null;
+    /**
+     * Alternate scope this item belongs to. Undefined / null = base bid.
+     * Populated by the template loader or by the user marking an item as
+     * an alternate in the properties panel.
+     */
+    alternate?: AlternateInfo;
 }
 
 export interface NoteProperties extends BaseProperties {

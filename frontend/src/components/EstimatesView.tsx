@@ -25,10 +25,64 @@ import {
 } from "@tanstack/react-table";
 
 // Import extracted components
-import { useEstimateData, EstimatesHeader, createEstimateColumns, DEFAULT_COLUMN_ORDER } from './estimates';
-import type { SubItem } from '../types/estimate';
-import { canExportToBooks, exportEstimatesToBooks } from '../platform/booksExport';
+import { useEstimateData, useEstimateRollup, EstimatesHeader, createEstimateColumns, DEFAULT_COLUMN_ORDER } from './estimates';
+import type { SubItem, AlternateGroup } from '../types/estimate';
+import { canExportToBooks, exportRollupToBooks } from '../platform/booksExport';
+import { SaveAsTemplateDialog } from './SaveAsTemplateDialog';
 import { toast } from 'sonner';
+
+// ------------------------------------------------------------------
+// AlternatesPanel — shows below the base bid table when alternates exist
+// ------------------------------------------------------------------
+const fmt = (n: number) =>
+    n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+interface AlternatesPanelProps {
+    alternates: AlternateGroup[];
+    baseBidTotal: number;
+}
+
+const AlternatesPanel: React.FC<AlternatesPanelProps> = ({ alternates, baseBidTotal }) => {
+    if (alternates.length === 0) return null;
+    return (
+        <div className="mt-4 border border-border rounded-lg overflow-hidden">
+            <div className="bg-muted px-4 py-2 text-sm font-semibold uppercase tracking-wide border-b border-border">
+                Alternates
+            </div>
+            <table className="w-full text-sm">
+                <tbody>
+                    {alternates.map((alt) => {
+                        const isDeduct = alt.type === 'deduct';
+                        const totalStr = isDeduct
+                            ? `-$${fmt(Math.abs(alt.total))}`
+                            : `+$${fmt(alt.total)}`;
+                        const unitRateStr = alt.isUnitRate
+                            ? ` — $${fmt(alt.unitRate ?? 0)} ${alt.unit ?? ''}`
+                            : '';
+                        const ifAccepted = isDeduct
+                            ? `(base moves to $${fmt(baseBidTotal + alt.total)})`
+                            : '';
+                        return (
+                            <tr key={alt.name} className="border-b border-border/50 last:border-0">
+                                <td className="px-4 py-2 text-muted-foreground">
+                                    {alt.name}
+                                    {isDeduct ? ' (Deduct)' : ''}
+                                    {unitRateStr}
+                                </td>
+                                <td className={`px-4 py-2 text-right font-medium tabular-nums ${isDeduct ? 'text-red-600' : 'text-green-600'}`}>
+                                    {totalStr}
+                                </td>
+                                <td className="px-4 py-2 text-xs text-muted-foreground text-right">
+                                    {ifAccepted}
+                                </td>
+                            </tr>
+                        );
+                    })}
+                </tbody>
+            </table>
+        </div>
+    );
+};
 
 export const EstimatesView: React.FC = () => {
     const currentProject = useProjectStore(state => state.currentProject);
@@ -53,6 +107,9 @@ export const EstimatesView: React.FC = () => {
 
     // Use extracted hook for data processing
     const data = useEstimateData();
+    const rollup = useEstimateRollup();
+    // Table shows only base-bid items; alternates shown in the panel below.
+    const baseData = useMemo(() => rollup.baseItems, [rollup]);
 
     // Table State
     const [sorting, setSorting] = useState<SortingState>([]);
@@ -81,7 +138,7 @@ export const EstimatesView: React.FC = () => {
     );
 
     const table = useReactTable({
-        data,
+        data: baseData,
         columns,
         state: {
             sorting,
@@ -132,7 +189,7 @@ export const EstimatesView: React.FC = () => {
         if (!currentProject || isSendingToBooks) return;
         setIsSendingToBooks(true);
         try {
-            const result = await exportEstimatesToBooks(data, currentProject.name);
+            const result = await exportRollupToBooks(rollup, currentProject.name);
             toast.success(`Draft quote ${result.quoteNumber} created in Books`, {
                 action: result.url ? {
                     label: 'Open quote',
@@ -158,7 +215,7 @@ export const EstimatesView: React.FC = () => {
         );
     }
 
-    const grandTotal = data.reduce((acc, item) => acc + item.grandTotal, 0);
+    const grandTotal = rollup.baseBidTotal;
 
     return (
         <div className="h-full flex flex-col bg-background p-6">
@@ -173,6 +230,11 @@ export const EstimatesView: React.FC = () => {
                 onSendToBooks={canExportToBooks() ? handleSendToBooks : undefined}
                 isSendingToBooks={isSendingToBooks}
             />
+            {canExportToBooks() && (
+                <div className="mb-3 flex justify-end">
+                    <SaveAsTemplateDialog />
+                </div>
+            )}
 
             {/* Table */}
             <div className="flex-1 overflow-auto border border-border rounded-lg">
@@ -281,6 +343,12 @@ export const EstimatesView: React.FC = () => {
                     </TableBody>
                 </Table>
             </div>
+
+            {/* Alternates rollup panel */}
+            <AlternatesPanel
+                alternates={rollup.alternates}
+                baseBidTotal={rollup.baseBidTotal}
+            />
         </div>
     );
 };
