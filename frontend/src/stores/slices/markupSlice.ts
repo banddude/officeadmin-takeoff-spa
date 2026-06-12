@@ -1,5 +1,6 @@
 
 import { type StateCreator } from 'zustand';
+import { toast } from 'sonner';
 import { type ProjectState, type Markup, type BaseProperties, type Project } from '../../types/store';
 import { markupManager } from '../../utils/MarkupManager';
 import { persistenceManager } from '../../utils/PersistenceManager';
@@ -297,16 +298,30 @@ export const createMarkupSlice: StateCreator<
     deleteSelection: () => set((state) => {
         if (!state.currentProject || state.selectedMarkupIds.length === 0) return {};
         const pageId = state.currentPageId || 'default';
-        const pageMarkups = state.currentProject.markups[pageId] || [];
+        const allPages = state.currentProject.markups;
 
-        // Re-implementing selection delete logic
-        let newPageMarkups = [...pageMarkups];
+        // A selection can outlive a page switch, so each selected id is
+        // resolved to the page it actually lives on instead of only searching
+        // currentPageId, which silently failed to delete cross-page items
+        // (P2-8). Mirrors the cross-page search in updateMarkup/deleteMarkup.
+        // Pages are copied lazily, only when one of their markups is touched.
+        const touchedPages: Record<string, Markup[]> = {};
         const idsToRemove: string[] = [];
         const idsDirty: string[] = [];
+
+        const resolvePageFor = (id: string): string | null => {
+            if (allPages[pageId]?.some(m => m.id === id)) return pageId;
+            return Object.keys(allPages).find(pid => allPages[pid].some(m => m.id === id)) ?? null;
+        };
 
         state.selectedMarkupIds.forEach(id => {
             const ptIndices = state.selectedPointIndices[id];
             const shIndices = state.selectedShapeIndices[id];
+
+            const markupPageId = resolvePageFor(id);
+            if (!markupPageId) return;
+            if (!touchedPages[markupPageId]) touchedPages[markupPageId] = [...allPages[markupPageId]];
+            const newPageMarkups = touchedPages[markupPageId];
             const mIndex = newPageMarkups.findIndex(m => m.id === id);
 
             if (mIndex === -1) return;
@@ -362,15 +377,24 @@ export const createMarkupSlice: StateCreator<
             }
         });
 
-        newPageMarkups = newPageMarkups.filter(m => !idsToRemove.includes(m.id));
+        if (idsToRemove.length === 0 && idsDirty.length === 0) {
+            // Nothing in the selection still exists; just clear it.
+            return {
+                selectedMarkupIds: [],
+                selectedPointIndices: {},
+                selectedShapeIndices: {}
+            };
+        }
+
+        const newMarkupsMap = { ...allPages };
+        Object.keys(touchedPages).forEach(pid => {
+            newMarkupsMap[pid] = touchedPages[pid].filter(m => !idsToRemove.includes(m.id));
+        });
 
         const newProject = {
             ...state.currentProject,
             updatedAt: new Date().toISOString(),
-            markups: {
-                ...state.currentProject.markups,
-                [pageId]: newPageMarkups
-            }
+            markups: newMarkupsMap
         };
 
         idsToRemove.forEach(id => markupManager.markDeleted(id));
@@ -584,11 +608,37 @@ export const createMarkupSlice: StateCreator<
     continueRecording: (markupId) => set((state) => {
         if (!state.currentProject) return {};
         const pageId = state.currentPageId || 'default';
-        const markups = state.currentProject.markups[pageId] || [];
-        const markup = markups.find(m => m.id === markupId);
-        if (!markup) return {};
+        const allPages = state.currentProject.markups;
+        let foundPageId = pageId;
+        let markup = (allPages[pageId] || []).find(m => m.id === markupId);
+
+        if (!markup) {
+            // The resumed item may live on another page (e.g. resuming from the
+            // markup table after switching pages). Mirror the cross-page search
+            // used by updateMarkup/deleteMarkup instead of silently returning,
+            // which left the canvas recording target pointing at an item the
+            // user could not see and appended invisible points to it (P1-16).
+            foundPageId = Object.keys(allPages).find(pid =>
+                allPages[pid].some(m => m.id === markupId)
+            ) || pageId;
+            markup = allPages[foundPageId]?.find(m => m.id === markupId);
+        }
+
+        if (!markup) {
+            // Unknown id: clear any stale recording target so the next canvas
+            // tap cannot record into a phantom item.
+            toast.error('That item no longer exists.');
+            return { recordingMarkupId: null };
+        }
+
+        const isPageSwitch = foundPageId !== pageId;
+        if (isPageSwitch) {
+            const props = markup.properties as { name?: string };
+            toast.info(`Jumped to "${props.name || markup.type}" on its page to continue recording.`);
+        }
 
         return {
+            ...(isPageSwitch ? { currentPageId: foundPageId } : {}),
             activeTool: markup.type,
             recordingMarkupId: markupId,
             toolSessionId: state.toolSessionId + 1,
