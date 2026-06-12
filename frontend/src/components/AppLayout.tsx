@@ -27,12 +27,17 @@ import {
     AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
 import { Ruler } from 'lucide-react';
-import { isSmallScreen, isBooksIntegrated, IS_TOUCH_DEVICE } from '../platform/env';
+import { isSmallScreen, useIsSmallScreen, isBooksIntegrated, IS_TOUCH_DEVICE } from '../platform/env';
 import { MobileTakeoffBar } from './MobileTakeoffBar';
 import { MobilePropertiesSheet } from './MobilePropertiesSheet';
 import { MobileToolStrip } from './MobileToolStrip';
+import { MobileToolsButton, MobileSidebarSheet, MobileMarkupBar } from './MobileChrome';
 
 export const AppLayout: React.FC = () => {
+    // Reactive small-screen flag: phones get floating chrome (tools button +
+    // bottom sheets) instead of the docked sidebar and markup table, so the
+    // canvas owns the whole viewport. Desktop layout is unchanged.
+    const isSmall = useIsSmallScreen();
     const currentProject = useProjectStore(useCallback(state => state.currentProject, []));
     const sidebarView = useProjectStore(useCallback(state => state.sidebarView, []));
     const activeTool = useProjectStore(useCallback(state => state.activeTool, []));
@@ -159,8 +164,11 @@ export const AppLayout: React.FC = () => {
         boot();
     }, []);
 
+    // Pointer events instead of mouse events so the docked panel can also be
+    // resized by touch (iPad and other >768px touch devices) — P1-14. Phones
+    // don't dock this panel at all anymore (MobileMarkupBar bottom sheet).
     React.useEffect(() => {
-        const handleMouseMove = (e: MouseEvent) => {
+        const handlePointerMove = (e: PointerEvent) => {
             if (!isResizingMarkup) return;
             // If we start resizing, auto-expand
             if (isMarkupCollapsed) setIsMarkupCollapsed(false);
@@ -171,20 +179,22 @@ export const AppLayout: React.FC = () => {
             setMarkupHeight(Math.max(minMarkupHeight, Math.min(newHeight, maxHeight)));
         };
 
-        const handleMouseUp = () => {
+        const handlePointerUp = () => {
             setIsResizingMarkup(false);
         };
 
         if (isResizingMarkup) {
-            document.addEventListener('mousemove', handleMouseMove);
-            document.addEventListener('mouseup', handleMouseUp);
+            document.addEventListener('pointermove', handlePointerMove);
+            document.addEventListener('pointerup', handlePointerUp);
+            document.addEventListener('pointercancel', handlePointerUp);
             document.body.style.cursor = 'row-resize';
             document.body.style.userSelect = 'none';
         }
 
         return () => {
-            document.removeEventListener('mousemove', handleMouseMove);
-            document.removeEventListener('mouseup', handleMouseUp);
+            document.removeEventListener('pointermove', handlePointerMove);
+            document.removeEventListener('pointerup', handlePointerUp);
+            document.removeEventListener('pointercancel', handlePointerUp);
             document.body.style.cursor = '';
             document.body.style.userSelect = '';
         };
@@ -251,10 +261,14 @@ export const AppLayout: React.FC = () => {
             {/* LAYER 10: UI Overlay (Pass-through clicks to canvas) */}
             <div className="absolute inset-0 z-10 pointer-events-none flex">
 
-                {/* Sidebar - Interactive */}
-                <div className="flex-none pointer-events-auto border-r border-border bg-sidebar">
-                    <Sidebar />
-                </div>
+                {/* Sidebar - Interactive. Phones replace the rail + panel with
+                    the floating MobileToolsButton so the canvas gets the full
+                    width. */}
+                {!isSmall && (
+                    <div className="flex-none pointer-events-auto border-r border-border bg-sidebar">
+                        <Sidebar />
+                    </div>
+                )}
 
                 {/* Main Content Column */}
                 <div className="flex flex-1 flex-col overflow-hidden min-w-0">
@@ -265,6 +279,10 @@ export const AppLayout: React.FC = () => {
 
                     {/* Middle Spacer (Allows clicks to pass through to Canvas) */}
                     <div className="flex-1 relative min-h-0">
+                        {/* Floating tools/views button — replaces the left rail on
+                            phones. Stays mounted above the Estimates/Templates
+                            overlays (z-30 > z-20) so they can always be exited. */}
+                        {isSmall && <MobileToolsButton />}
                         {/* Touch-first counting controls — only shown during count or select tool */}
                         {(IS_TOUCH_DEVICE || isSmallScreen()) &&
                             sidebarView !== 'estimates' && sidebarView !== 'templates' &&
@@ -291,13 +309,15 @@ export const AppLayout: React.FC = () => {
                         {/* If normal canvas mode, this div is empty and transparent, letting events pass to Layer 0 */}
                     </div>
 
-                    {/* Bottom Panel (Markup List) - Interactive */}
-                    {sidebarView !== 'estimates' && sidebarView !== 'templates' && (
+                    {/* Bottom Panel (Markup List) - Interactive. Docked on
+                        desktop/tablet; phones get the MobileMarkupBar chip +
+                        bottom sheet instead so the canvas is never occluded. */}
+                    {!isSmall && sidebarView !== 'estimates' && sidebarView !== 'templates' && (
                         <div className="flex-none pointer-events-auto bg-background relative">
-                            {/* Resize Handle */}
+                            {/* Resize Handle (pointer events: mouse + touch, P1-14) */}
                             <div
-                                className="absolute top-0 left-0 w-full h-1 cursor-row-resize hover:bg-primary/30 active:bg-primary/50 z-30"
-                                onMouseDown={(e) => {
+                                className="absolute top-0 left-0 w-full h-1 cursor-row-resize touch-none hover:bg-primary/30 active:bg-primary/50 z-30"
+                                onPointerDown={(e) => {
                                     e.preventDefault();
                                     setIsResizingMarkup(true);
                                 }}
@@ -313,6 +333,12 @@ export const AppLayout: React.FC = () => {
                     )}
                 </div>
             </div>
+
+            {/* Mobile chrome — phones only, all desktop no-ops */}
+            {isSmall && sidebarView !== 'estimates' && sidebarView !== 'templates' && (
+                <MobileMarkupBar />
+            )}
+            <MobileSidebarSheet />
 
             {/* Mobile properties bottom sheet — rendered above all overlays, desktop no-op */}
             <MobilePropertiesSheet />

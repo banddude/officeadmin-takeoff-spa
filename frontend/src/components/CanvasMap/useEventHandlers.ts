@@ -198,6 +198,19 @@ export const useEventHandlers = ({
         let lastTap = { x: 0, y: 0, t: 0 };
         const SYNTHETIC_POINTER_ID = 99999;
 
+        // Long-press = touch right-click (P2-3): holding one finger still for
+        // 500ms re-dispatches a contextmenu event at that position, so the
+        // Add Point / Cutout context actions are reachable on phones and
+        // tablets through the exact same handler desktop right-click uses.
+        const LONG_PRESS_MS = 500;
+        let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+        const cancelLongPress = () => {
+            if (longPressTimer !== null) {
+                clearTimeout(longPressTimer);
+                longPressTimer = null;
+            }
+        };
+
         const dispatchSyntheticClick = (clientX: number, clientY: number, double: boolean) => {
             const base = {
                 bubbles: true,
@@ -229,9 +242,25 @@ export const useEventHandlers = ({
             if (touchPoints.size === 1) {
                 hadMultiTouch = false;
                 tapCandidate = { x: e.clientX, y: e.clientY, t: performance.now() };
+                cancelLongPress();
+                longPressTimer = setTimeout(() => {
+                    longPressTimer = null;
+                    if (!tapCandidate) return; // finger moved or lifted meanwhile
+                    const { x, y } = tapCandidate;
+                    // Consume the tap so lifting the finger doesn't also click.
+                    tapCandidate = null;
+                    app.canvas.dispatchEvent(new MouseEvent('contextmenu', {
+                        bubbles: true,
+                        cancelable: true,
+                        view: window,
+                        clientX: x,
+                        clientY: y,
+                    }));
+                }, LONG_PRESS_MS);
             } else if (touchPoints.size === 2) {
                 hadMultiTouch = true;
                 tapCandidate = null;
+                cancelLongPress();
                 const [a, b] = [...touchPoints.values()];
                 lastPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
                 lastPinchMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -246,7 +275,8 @@ export const useEventHandlers = ({
 
             if (touchPoints.size === 1 && !hadMultiTouch) {
                 if (tapCandidate && Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y) > 10) {
-                    tapCandidate = null; // it's a drag, not a tap
+                    tapCandidate = null; // it's a drag, not a tap (and not a long-press)
+                    cancelLongPress();
                 }
                 mainContainer.position.x += e.clientX - prev.x;
                 mainContainer.position.y += e.clientY - prev.y;
@@ -282,6 +312,7 @@ export const useEventHandlers = ({
             if (e.pointerType !== 'touch') return;
             if (!touchPoints.delete(e.pointerId)) return;
             e.preventDefault();
+            cancelLongPress();
 
             if (touchPoints.size === 1) {
                 // Dropped from pinch to one finger: keep panning from the survivor
@@ -1126,6 +1157,7 @@ export const useEventHandlers = ({
         app.stage.on('pointerupoutside', onPointerUp);
 
         return () => {
+            cancelLongPress();
             app.canvas.removeEventListener('wheel', onWheel);
             app.canvas.removeEventListener('contextmenu', onContextMenu);
             app.canvas.removeEventListener('dblclick', onDoubleClick);

@@ -3,6 +3,7 @@ import { useProjectStore, type Markup, type ItemVariable } from '../stores/usePr
 import { Trash2, Disc, Eye, EyeOff, ChevronDown, ChevronRight, ArrowLeft, ArrowRight, Columns, ChevronUp, Pencil } from 'lucide-react';
 
 import { getMarkupValueDisplay } from '../utils/measurementUnits';
+import { isSmallScreen } from '../platform/env';
 import { cn } from "@/lib/utils";
 import { evaluateFormula } from '../utils/formulas';
 import { convertArea, convertLinear } from '../utils/units';
@@ -288,7 +289,9 @@ export const MarkupListPanel: React.FC<MarkupListPanelProps> = ({ height, isColl
                 const handleEdit = () => {
                     setSelectedMarkupIds([m.id]);
                     setSidebarView('properties');
-                    if (sidebarCollapsed) toggleSidebar();
+                    // On phones the MobilePropertiesSheet handles this view;
+                    // only expand the desktop sidebar on larger screens.
+                    if (sidebarCollapsed && !isSmallScreen()) toggleSidebar();
                 };
 
                 return (

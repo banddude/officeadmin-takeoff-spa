@@ -12,9 +12,10 @@
 import React, { useMemo } from 'react';
 import { Undo2, Redo2, Plus, ChevronDown, SlidersHorizontal, Hash } from 'lucide-react';
 import { useProjectStore } from '../stores/useProjectStore';
-import { isSmallScreen } from '../platform/env';
+import { isSmallScreen, useIsSmallScreen } from '../platform/env';
 import { isCountMarkup, type Markup } from '../types/store';
 import { Button } from './ui/button';
+import { cn } from '@/lib/utils';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -42,6 +43,9 @@ export const MobileTakeoffBar: React.FC = () => {
     const setActiveTool = useProjectStore(s => s.setActiveTool);
     const updateToolDefault = useProjectStore(s => s.updateToolDefault);
     const setRecordingMarkupId = useProjectStore(s => s.setRecordingMarkupId);
+    // Phones have the floating tools button at top-left; anchor next to it
+    // instead of centering so the two never overlap.
+    const isSmall = useIsSmallScreen();
 
     const pageId = currentPageId || 'default';
     const pageMarkups = currentProject?.markups[pageId];
@@ -95,7 +99,12 @@ export const MobileTakeoffBar: React.FC = () => {
     const chipName = (activeItem?.properties as { name?: string } | undefined)?.name;
 
     return (
-        <div className="pointer-events-auto absolute left-1/2 top-2 z-30 flex max-w-[calc(100vw-0.75rem)] -translate-x-1/2 items-center gap-0.5 rounded-full border border-border bg-background/95 px-1.5 py-1.5 shadow-lg backdrop-blur">
+        <div className={cn(
+            "pointer-events-auto absolute top-2 z-30 flex items-center gap-0.5 rounded-full border border-border bg-background/95 px-1.5 py-1.5 shadow-lg backdrop-blur",
+            isSmall
+                ? "left-[3.5rem] max-w-[calc(100vw-4rem)]"
+                : "left-1/2 max-w-[calc(100vw-0.75rem)] -translate-x-1/2"
+        )}>
             <Button variant="ghost" size="icon" className="size-11 rounded-full" onClick={undo} aria-label="Undo">
                 <Undo2 className="size-4" />
             </Button>
